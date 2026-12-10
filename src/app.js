@@ -325,6 +325,8 @@ function vWishes(){
 // [id, name, currency, decimals, colour in the allocation bar]
 const ACCTS=[["us","USA portfolio","USD",2,1],["etf","ETFs","USD",2,5],["kw","Kuwait portfolio","KWD",3,2]];
 const FUNDS=[["gatehouse","Gatehouse Fund",3],["arabi","Arabi Holding",4]];
+// Portfolios and unlisted holdings added in the Portfolio app are saved as "m-…" with a name and a kind; count them here too.
+const funds=()=>FUNDS.concat(Object.keys(S.pf).filter(k=>k.startsWith("m-")&&S.pf[k]).sort((a,b)=>(S.pf[a].createdAt||0)-(S.pf[b].createdAt||0)).map(k=>[k,S.pf[k].name||"Other holding",S.pf[k].kind==="portfolio"?3:4]));
 const ccyOf=a=>(ACCTS.find(x=>x[0]===a)||[])[2]||"USD";
 const num=v=>{const n=parseFloat(String(v??"").replace(/,/g,""));return isFinite(n)?n:null};
 const nf=(n,dp)=>n==null?"—":n.toLocaleString("en-US",{minimumFractionDigits:dp,maximumFractionDigits:dp});
@@ -345,7 +347,7 @@ function fundStats(id){const f=S.pf[id]||{};const inv=num(f.invested),val=num(f.
 function totals(){
  const parts=[];
  ACCTS.forEach(([a,n,c,,col])=>{const s=acctStats(a);parts.push({n,c,col,cost:toKWD(s.cost,c),value:toKWD(s.value,c),has:s.rows.length>0})});
- FUNDS.forEach(([id,n,col])=>{const s=fundStats(id);parts.push({n,c:s.ccy,col,cost:toKWD(s.inv,s.ccy),value:toKWD(s.val??s.inv,s.ccy),has:s.inv!=null||s.val!=null})});
+ funds().forEach(([id,n,col])=>{const s=fundStats(id);parts.push({n,c:s.ccy,col,cost:toKWD(s.inv,s.ccy),value:toKWD(s.val??s.inv,s.ccy),has:s.inv!=null||s.val!=null})});
  const tv=parts.reduce((s,p)=>s+(p.value||0),0),tc=parts.reduce((s,p)=>s+(p.cost||0),0);
  return{parts,tv,tc}}
 // one point per day: the total after your latest update that day
@@ -479,8 +481,8 @@ function vPortfolio(){
   else h+='<div class="actions"><button class="btn ghost" data-act="hnew" data-acct="'+a+'">Add holding or buy</button></div>';
   h+='</section>'});
 
- FUNDS.forEach(([id,n])=>{const s=fundStats(id),f=s.f,dp=s.ccy==="USD"?2:3;
-  h+='<section class="card"><div class="acct-h"><div><div class="eyebrow">'+s.ccy+(f.asOf?' · as of '+fmt(f.asOf):"")+'</div><h2>'+n+'</h2></div><button class="btn ghost" data-act="fopen" data-id="'+id+'" style="padding:6px 12px;font-size:13px">'+(S.fopen===id?"Close":"Update")+'</button></div>';
+ funds().forEach(([id,n])=>{const s=fundStats(id),f=s.f,dp=s.ccy==="USD"?2:3;
+  h+='<section class="card"><div class="acct-h"><div><div class="eyebrow">'+s.ccy+(f.asOf?' · as of '+fmt(f.asOf):"")+'</div><h2>'+esc(n)+'</h2></div><button class="btn ghost" data-act="fopen" data-id="'+id+'" style="padding:6px 12px;font-size:13px">'+(S.fopen===id?"Close":"Update")+'</button></div>';
   if(S.fopen===id){
    h+='<div class="frow"><div class="field"><label for="f-inv">Amount invested</label><input type="number" inputmode="decimal" id="f-inv" value="'+esc(f.invested??"")+'"></div><div class="field"><label for="f-val">Current value</label><input type="number" inputmode="decimal" id="f-val" value="'+esc(f.value??"")+'"></div></div>'+
    '<div class="frow"><div class="field"><label for="f-units">Units or shares (optional)</label><input type="number" inputmode="decimal" id="f-units" value="'+esc(f.units??"")+'"></div><div class="field"><label for="f-asof">Value as of</label><input type="date" id="f-asof" value="'+esc(f.asOf||today())+'"></div></div>'+
@@ -619,7 +621,7 @@ async function act(a,d){
   S.hopen=null;await put("holdings",d.id,v);snapshot();break}
  case"hdel":if(S.confirmDel!==d.id){S.confirmDel=d.id;render();return}S.confirmDel=null;S.hopen=null;await del("holdings",d.id);snapshot();break;
  case"fopen":S.fresh=true;S.fopen=S.fopen===d.id?null:d.id;render();break;
- case"fsave":{const v={invested:num(val("f-inv")),value:num(val("f-val")),units:num(val("f-units")),asOf:val("f-asof"),ccy:segVal("f-ccy")||"KWD",note:val("f-note"),at:Date.now()};
+ case"fsave":{const v={...S.pf[d.id],invested:num(val("f-inv")),value:num(val("f-val")),units:num(val("f-units")),asOf:val("f-asof"),ccy:segVal("f-ccy")||"KWD",note:val("f-note"),at:Date.now()};
   S.fopen=null;await put("pf",d.id,v);snapshot();break}
  case"madd":{const t=val("m-new");if(!t){document.getElementById("m-new").focus();return}clear("m-new");
   await put("items",uid(),{type:"mind",title:t,kind:S.addKind,weight:S.addWt,next:"",due:"",done:false,createdAt:Date.now(),updatedAt:Date.now()});break}
