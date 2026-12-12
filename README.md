@@ -10,7 +10,7 @@ Part of meshari.app. Mobile-first; installable on iPhone (Safari → Share → A
   - `compass_records`: kind `items` (tasks, Mind, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
   - `portfolio_records`: kind `holdings`, `pf` (fund values, USD→KWD rate) and `snaps` (one total per day, id = date). Shared with the Portfolio app.
   - Both: row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
-- Sign-in: `public/meshari-auth.js` (shared module, v1.0.0, unchanged copy). A new device asks for email and password once; after that it opens
+- Sign-in: `public/meshari-auth.js` (shared module, v1.1.0, unchanged copy). A new device asks for email and password once; after that it opens
   straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).

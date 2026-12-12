@@ -1,10 +1,12 @@
 /*!
  * meshari-auth.js — shared sign-in and trusted devices for all meshari.app apps
- * v1.0.0 · Dec 2026
+ * v1.1.0 · Dec 2026
  *
  * Rule: a new device asks for email + password once. After that it opens without a password
  * until you sign it out (from any app: Devices panel), or sign out on the device itself.
  * On *.meshari.app the sign-in is shared by every app, so one sign-in per device covers them all.
+ * iPhone/iPad Home Screen apps keep their sign-in in their own storage instead (v1.1), so a
+ * Home Screen icon left unopened for 7+ days no longer asks for the password again.
  *
  * Use in each app:
  *   <script src="meshari-auth.js"></script>
@@ -34,7 +36,8 @@
   var onMeshari = host === COOKIE_DOMAIN || host.slice(-(COOKIE_DOMAIN.length + 1)) === '.' + COOKIE_DOMAIN;
 
   // ---------- Session storage ----------
-  // On meshari.app: a cookie on .meshari.app, shared by every app (subdomain or folder).
+  // Safari tab on meshari.app: a cookie on .meshari.app, shared by every app (subdomain or folder).
+  // iPhone/iPad Home Screen app: that app's own localStorage (see below).
   // Elsewhere (github.io, localhost): this site's localStorage.
   // Only the sign-in token is stored here. App data stays in Supabase.
   function readJar() {
@@ -67,10 +70,24 @@
       for (var i = 0; jar[key + '.' + i] !== undefined; i++) writeCookie(key + '.' + i, '', 0);
     }
   };
-  var storage = onMeshari ? cookieStorage : window.localStorage;
+  // iPhone/iPad Home Screen app (navigator.standalone): Safari caps cookies written by script at
+  // 7 days even there, but leaves a Home Screen app's own localStorage alone. Each Home Screen icon
+  // has its own storage anyway (nothing is shared with Safari or other icons), so nothing is lost.
+  var homeScreen = window.navigator.standalone === true;
+  var storage = (onMeshari && !homeScreen) ? cookieStorage : window.localStorage;
+  var storageMode = !onMeshari ? 'local' : homeScreen ? 'home-screen' : 'shared-cookie';
 
   function migrateOldSession() {
     try {
+      // v1.1: a Home Screen app signed in under v1.0 keeps its session in a cookie. Move it across
+      // (once), and always drop the cookie copy so only one copy of the session exists.
+      if (onMeshari && homeScreen) {
+        var fromCookie = cookieStorage.getItem(STORAGE_KEY);
+        if (fromCookie) {
+          if (!storage.getItem(STORAGE_KEY)) storage.setItem(STORAGE_KEY, fromCookie);
+          cookieStorage.removeItem(STORAGE_KEY);
+        }
+      }
       if (storage.getItem(STORAGE_KEY)) return;
       var old = window.localStorage.getItem(OLD_KEY);
       if (old) { storage.setItem(STORAGE_KEY, old); window.localStorage.removeItem(OLD_KEY); }
@@ -428,7 +445,8 @@
   }
 
   var api = {
-    version: '1.0.0',
+    version: '1.1.0',
+    storageMode: storageMode, // 'shared-cookie' | 'home-screen' | 'local'
     start: start,
     openDevices: openDevices,
     signOut: signOut,
