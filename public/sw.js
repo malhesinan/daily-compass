@@ -2,7 +2,7 @@
 // - Page (HTML): network first, fall back to the cached copy when offline.
 // - Static files (JS/CSS/icons/Google Fonts): cache first (app filenames change on every build).
 // - Supabase API calls are not touched; the app queues changes itself while offline.
-const CACHE = 'daily-compass-v1';
+const CACHE = 'daily-compass-v2';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (event) => {

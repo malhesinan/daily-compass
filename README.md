@@ -17,7 +17,7 @@ Everything here is free. Nothing requires a paid plan.
    It should say "Success. No rows returned".
 3. **Create your user:** **Authentication → Users → Add user → Create new user** with your email and a password
    (6+ characters), and tick **Auto Confirm User**. You sign in with these once on each device; after that the app
-   opens with a 4-digit passcode you choose on that device.
+   opens straight away on that device.
 
    **Already have a user from the old username + code login?** Keep your data by changing its email and password instead:
    ```sql
@@ -82,10 +82,9 @@ For a custom domain, also add a variable `BASE_PATH` = `/`.
 
 ## 4. Install on iPhone
 
-Open the site in **Safari** → **Share** → **Add to Home Screen**. Open it from the Home Screen icon, sign in with your email and password, then choose a 4-digit passcode.
-From then on the app asks for that passcode every time you open it (or come back to it), and never for your password again on that device.
-The passcode is stored only on that device (as a hash). **Forgot?** on the passcode screen, or 5 wrong tries, signs the device out
-so you sign in with email and password again and pick a new passcode.
+Open the site in **Safari** → **Share** → **Add to Home Screen**. Open it from the Home Screen icon and sign in with your email and password.
+From then on the app opens straight away on that device and never asks for your password again there.
+**Sign out** (bottom of the page) signs out only that device; you sign in with email and password again the next time.
 
 ## Moving your data in
 
@@ -103,7 +102,7 @@ Importing adds to what's there. Running the same backup twice doesn't create dup
 | File | What it does |
 |---|---|
 | `src/app.js` | The whole app: screens, actions, and the sync engine (search for "store") |
-| `src/main.js` | Start-up, the sign-in screen and the passcode lock |
+| `src/main.js` | Start-up and the sign-in screen |
 | `src/importData.js` | Import (backup or old task list) and Export backup |
 | `src/styles.css` | All styling, including dark mode |
 | `public/sw.js` | Service worker: lets the app open offline |
