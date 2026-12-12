@@ -43,63 +43,86 @@ function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate(
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
-/* ---------- store: Supabase, with an offline outbox ---------- */
-// Every change shows at once and is kept on this device. It is also queued in an "outbox"
-// that is sent to Supabase in order. While offline the queue waits and is sent when you're back.
+/* ---------- store: Supabase only ---------- */
+// Data lives only in Supabase (project "Meshari Applications"):
+//   compass_records   kind items | checkins
+//   portfolio_records kind holdings | pf | snaps   (shared with the Portfolio app)
+// Nothing is kept in this browser. Every change shows at once and is sent to Supabase in order.
+// If the connection drops, unsent changes wait in memory (keep the app open) and go out when you're back.
 // Changes made on your other devices arrive live.
-let sb=null,userId=null,busy=false,again=false,outbox=[];
-const CACHE_KEY="dc-data",OUTBOX_KEY="dc-outbox";
-function local(){try{const v=JSON.parse(localStorage.getItem(CACHE_KEY)||"{}");S.items=v.items||[];S.checkins=v.checkins||{};S.holdings=v.holdings||[];S.pf=v.pf||{};S.snaps=v.snaps||{};return !!v.items}catch(e){return false}}
-function saveLocal(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({items:S.items,checkins:S.checkins,holdings:S.holdings,pf:S.pf,snaps:S.snaps}))}catch(e){}}
-function saveOutbox(){try{localStorage.setItem(OUTBOX_KEY,JSON.stringify(outbox))}catch(e){}}
+let sb=null,userId=null,busy=false,again=false,outbox=[],legacyOutbox=false;
+const TABLE={items:"compass_records",checkins:"compass_records",holdings:"portfolio_records",pf:"portfolio_records",snaps:"portfolio_records"};
+const TABLES=["compass_records","portfolio_records"];
+// Older versions kept a copy of the data and the outbox in this browser. Clear the copy now; the outbox
+// (changes that never reached the old database) is sent to the new tables first, then cleared.
+const OLD_KEYS=["dc-data","dc-last-user","dc-email","sb-lxnmkayhhoehhejcnayx-auth-token"],OLD_OUTBOX="dc-outbox";
+function takeLegacy(){
+ try{OLD_KEYS.forEach(k=>localStorage.removeItem(k));
+  const o=JSON.parse(localStorage.getItem(OLD_OUTBOX)||"[]");
+  if(Array.isArray(o)&&o.length){outbox.push(...o.filter(op=>op&&(op.del||Array.isArray(op.set))));legacyOutbox=true}
+  else localStorage.removeItem(OLD_OUTBOX)}catch(e){}}
 // data = null means delete
 function applyDoc(coll,id,data){
  if(coll==="items"||coll==="holdings"){const L=S[coll],i=L.findIndex(x=>x.id===id);
   if(!data){if(i>=0)L.splice(i,1)}else if(i<0)L.push({id,...data});else L[i]={id,...data}}
  else if(S[coll]){if(data)S[coll][id]=data;else delete S[coll][id]}}
-function queue(op){if(!sb)return;outbox.push(op);saveOutbox();sync()}
-async function put(coll,id,data){applyDoc(coll,id,data);saveLocal();render();queue({set:[{coll,id,data}]})}
-async function del(coll,id){applyDoc(coll,id,null);saveLocal();render();queue({del:{coll,id}})}
-// Many writes at once (used by import)
-function putMany(docs){docs.forEach(d=>applyDoc(d.coll,d.id,d.data));saveLocal();render();
+function queue(op){if(!sb)return;outbox.push(op);sync()}
+async function put(coll,id,data){applyDoc(coll,id,data);render();queue({set:[{coll,id,data}]})}
+async function del(coll,id){applyDoc(coll,id,null);render();queue({del:{coll,id}})}
+// Many writes at once (used by import and price updates)
+function putMany(docs){docs.forEach(d=>applyDoc(d.coll,d.id,d.data));render();
  for(let i=0;i<docs.length;i+=500)queue({set:docs.slice(i,i+500)})}
 function setSync(s){if(S.sync!==s){S.sync=s;render()}}
+async function send(op){
+ if(op.del){const t=TABLE[op.del.coll];if(!t)return;
+  const r=await sb.from(t).delete().match({user_id:userId,kind:op.del.coll,id:op.del.id});if(r.error)throw r.error;return}
+ const now=new Date().toISOString();
+ for(const t of TABLES){const rows=op.set.filter(d=>TABLE[d.coll]===t).map(d=>({user_id:userId,kind:d.coll,id:String(d.id),data:d.data,updated_at:now}));
+  if(!rows.length)continue;const r=await sb.from(t).upsert(rows);if(r.error)throw r.error}}
+async function download(){
+ const rows=[];
+ for(const t of TABLES)for(let from=0;;from+=1000){
+  const r=await sb.from(t).select("kind,id,data").order("kind").order("id").range(from,from+999);
+  if(r.error)throw r.error;rows.push(...r.data);if(r.data.length<1000)break}
+ return rows}
+// A device signed out from the Devices panel reads 0 rows and can't write: send it back to the sign-in screen.
+async function stillTrusted(){try{const r=await sb.rpc("meshari_session_active");return r.error?null:r.data===true}catch(e){return null}}
 async function sync(){
  if(!sb)return;
  if(busy){again=true;return}
  busy=true;setSync("syncing");
  try{
   // 1. send queued changes, oldest first
-  while(outbox.length){const op=outbox[0];
-   const r=op.del
-    ?await sb.from("docs").delete().match({user_id:userId,collection:op.del.coll,id:op.del.id})
-    :await sb.from("docs").upsert(op.set.map(d=>({user_id:userId,collection:d.coll,id:d.id,data:d.data,updated_at:new Date().toISOString()})));
-   if(r.error)throw r.error;
-   outbox.shift();saveOutbox()}
+  while(outbox.length){await send(outbox[0]);outbox.shift()}
+  if(legacyOutbox){legacyOutbox=false;try{localStorage.removeItem(OLD_OUTBOX)}catch(e){}}
   // 2. download everything, 1000 rows at a time
-  const rows=[];
-  for(let from=0;;from+=1000){const r=await sb.from("docs").select("collection,id,data").order("collection").order("id").range(from,from+999);
-   if(r.error)throw r.error;rows.push(...r.data);if(r.data.length<1000)break}
-  if(!outbox.length){S.items=[];S.holdings=[];S.checkins={};S.pf={};S.snaps={};rows.forEach(r=>applyDoc(r.collection,r.id,r.data));saveLocal();render();tidy()}
-  setSync("synced");refreshPrices()
- }catch(e){console.warn("Sync failed:",e);setSync(navigator.onLine?"error":"offline")}
- finally{busy=false;if(!S.loaded){S.loaded=true;render()}if(again){again=false;sync()}}
+  const rows=await download();
+  if(!rows.length&&(S.items.length||S.holdings.length)&&await stillTrusted()===false){location.reload();return}
+  if(!outbox.length){S.items=[];S.holdings=[];S.checkins={};S.pf={};S.snaps={};rows.forEach(r=>applyDoc(r.kind,r.id,r.data));render();tidy()}
+  S.loaded=true;S.mode="db";setSync("synced");refreshPrices()
+ }catch(e){console.warn("Sync failed:",e);
+  if(navigator.onLine&&await stillTrusted()===false){location.reload();return}
+  if(!S.loaded){S.mode="offline";render();return}
+  setSync(navigator.onLine?"error":"offline")}
+ finally{busy=false;if(again&&S.loaded){again=false;sync()}}
 }
 async function init(){
- S.loaded=local();
- try{outbox=JSON.parse(localStorage.getItem(OUTBOX_KEY)||"[]")}catch(e){outbox=[]}
- tidy();
- if(!sb){S.mode="local";S.loaded=true;render();return}
- S.mode="db";S.sync=navigator.onLine?"syncing":"offline";render();sync();
+ takeLegacy();
+ S.mode="loading";S.sync="syncing";render();
+ await sync();
+ if(!S.loaded)return; // offline screen
  window.addEventListener("online",sync);
  window.addEventListener("offline",()=>setSync("offline"));
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sync()});
  setInterval(()=>{if(outbox.length)sync()},30000);
+ window.addEventListener("beforeunload",e=>{if(outbox.length){e.preventDefault();e.returnValue=""}});
  const pending=(coll,id)=>outbox.some(o=>o.del?o.del.coll===coll&&o.del.id===id:o.set.some(d=>d.coll===coll&&d.id===id));
- sb.channel("docs-live").on("postgres_changes",{event:"*",schema:"public",table:"docs"},p=>{
+ const ch=sb.channel("compass-live");
+ TABLES.forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t,filter:"user_id=eq."+userId},p=>{
   const r=p.eventType==="DELETE"?p.old:p.new;
-  if(!r||!r.collection||pending(r.collection,r.id))return;
-  applyDoc(r.collection,r.id,p.eventType==="DELETE"?null:r.data);saveLocal();render()}).subscribe();
+  if(!r||!r.kind||!TABLE[r.kind]||pending(r.kind,r.id))return;
+  applyDoc(r.kind,r.id,p.eventType==="DELETE"?null:r.data);render()}));
+ ch.subscribe();
 }
 // Clear out what is no longer used: notes (the Notes tab is gone) and day plans for days that have passed.
 // ASAP priority was removed too: those items become High.
@@ -504,9 +527,14 @@ function vImport(){
  '<div class="actions"><button class="btn ghost" data-act="importClose">Cancel</button><button class="btn" data-act="importRun">Import</button></div></section>'}
 const SYNC_LABEL={synced:"Synced",syncing:"Syncing…",offline:"Offline",error:"Sync error"};
 function footer(){
- const st=S.mode==="local"?'<span class="sync-dot s-offline"></span>Demo':'<span class="sync-dot s-'+(S.sync||"syncing")+'"></span>'+SYNC_LABEL[S.sync||"syncing"];
+ const st='<span class="sync-dot s-'+(S.sync||"syncing")+'"></span>'+SYNC_LABEL[S.sync||"syncing"];
  return'<footer class="foot"><span>'+st+'</span><button class="linkbtn" data-act="import">Import</button><button class="linkbtn" data-act="export">Export backup</button>'+
-  (S.mode==="db"?'<button class="linkbtn" data-act="signout">Sign out</button>':"")+'</footer>'}
+  '<button class="linkbtn" data-act="devices">Devices</button><button class="linkbtn" data-act="signout">Sign out this device</button></footer>'}
+// Supabase can't be reached at start: nothing is kept on this device, so there is nothing to show.
+function vOffline(){
+ return'<header class="head"><div><div class="eyebrow">Daily Compass</div><h1>Can’t reach your data</h1></div></header>'+
+ '<section class="card"><p class="muted" style="margin:0">Check your connection and try again. Nothing is kept on this device.</p>'+
+ '<div class="actions"><button class="btn" data-act="reload">Try again</button></div></section>'}
 
 /* ---------- render with input preservation ---------- */
 function render(){
@@ -515,8 +543,8 @@ function render(){
  const keep={};app.querySelectorAll("input[id],textarea[id]").forEach(el=>keep[el.id]=el.value);
  const act=document.activeElement&&document.activeElement.id;
  let h="";
- if(S.mode==="local")h+='<div class="notice">Demo mode: saving on this device only. Add your Supabase keys to sync between devices.</div>';
- if(S.sync==="offline")h+='<div class="notice">Offline. Your changes are saved on this device and will sync when you\'re back online.</div>';
+ if(S.mode==="offline"){app.innerHTML=vOffline();document.getElementById("tabs").innerHTML="";return}
+ if(S.sync==="offline")h+='<div class="notice">Offline. Keep the app open: changes not sent yet go to Supabase when you\'re back online.</div>';
  if(S.sync==="error")h+='<button class="notice notice-btn" data-act="retry">Couldn\'t sync just now. Tap to try again.</button>';
  if(S.err)h+='<div class="notice">'+esc(S.err)+'</div>';
  if(!S.loaded)h+='<p class="muted">Loading your board…</p>';
@@ -563,10 +591,11 @@ async function act(a,d){
   }catch(e){S.importMsg=e.message;render()}break}
  case"export":{const blob=new Blob([backupJSON(S)],{type:"application/json"}),a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="daily-compass-backup-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break}
+ case"devices":window.MeshariAuth.openDevices();break;
+ case"reload":location.reload();break;
  case"signout":{const n=outbox.length;
-  if(!confirm(n?n+" change(s) haven't synced yet and will be lost. Sign out anyway?":"Sign out on this device?"))return;
-  try{[CACHE_KEY,OUTBOX_KEY,"dc-last-user"].forEach(k=>localStorage.removeItem(k))}catch(e){}
-  await sb.auth.signOut({scope:"local"});location.reload();break}
+  if(!confirm(n?n+" change(s) haven't reached Supabase yet and will be lost. Sign out this device anyway?":"Sign out this device? You'll need your email and password here next time."))return;
+  outbox=[];await window.MeshariAuth.signOut();break}
  case"add":{const t=d.type,title=val("q-title");if(!title){document.getElementById("q-title").focus();return}
   const v={type:t,title,createdAt:Date.now(),done:false};
   if(t==="tasks"){v.cat=S.addCat;v.prio=S.addPrio;v.due=val("q-due")}
@@ -643,3 +672,4 @@ document.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.shiftKey)return;co
 // roll over at midnight if the page stays open
 let day=today();setInterval(()=>{if(today()!==day){day=today();S.draft=[];render()}},60000);
 export function startApp(opts){sb=opts.supabase;userId=opts.userId;S.started=true;document.body.classList.add("signed-in");render();init()}
+export function showOffline(){S.started=true;S.mode="offline";render()}
