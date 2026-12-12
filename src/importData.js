@@ -1,10 +1,11 @@
 // Import and backup helpers.
 // Two formats are accepted:
-// 1. A Daily Compass backup: { items: [...], checkins: {...}, holdings: [...], pf: {...}, snaps: {...} }
+// 1. A Daily Compass backup: { items: [...], checkins: {...} }
+//    Older backups also hold holdings, pf and snaps: those belong to the Portfolio app now and are skipped.
 // 2. The old task list: [ { text, area | category, priority: now|soon|later|high|medium|low, done, pinned, created } ]
 
-const COLLECTIONS = ["items", "checkins", "holdings", "pf", "snaps"];
-const LISTS = ["items", "holdings"]; // stored as arrays of {id, ...}; the others are {id: data}
+const COLLECTIONS = ["items", "checkins"];
+const LISTS = ["items"]; // stored as arrays of {id, ...}; checkins are {id: data}
 
 const PRIO_MAP = { now: "high", soon: "normal", later: "low", asap: "high", high: "high", medium: "normal", normal: "normal", low: "low" };
 const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
@@ -72,6 +73,6 @@ function fromOldTaskList(list, S, uid) {
 }
 
 export function backupJSON(S) {
-  const { items, checkins, holdings, pf, snaps } = S;
-  return JSON.stringify({ app: "daily-compass", exportedAt: new Date().toISOString(), items, checkins, holdings, pf, snaps }, null, 1);
+  const { items, checkins } = S;
+  return JSON.stringify({ app: "daily-compass", exportedAt: new Date().toISOString(), items, checkins }, null, 1);
 }

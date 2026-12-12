@@ -1,21 +1,20 @@
 # Daily Compass
 
-Daily board: Timeline, To-do with a ★ Next 5 queue, Mind, Plans, Wish list (with target dates), morning check-in and Portfolio.
+Daily board: Timeline, To-do with a ★ Next 5 queue, Mind, Plans, Wish list (with target dates) and morning check-in.
 Part of meshari.app. Mobile-first; installable on iPhone (Safari → Share → Add to Home Screen).
+Investments are in their own app, Portfolio (https://portfolio.meshari.app); the Portfolio tab was removed from Compass in v2.1.0 (Dec 2026).
 
 - Live: https://compass.meshari.app
 - Stack: Vite + plain JavaScript, built and published to GitHub Pages by `.github/workflows/deploy.yml` on every push to `main`.
 - Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai). Nothing is kept in the browser
-  except the sign-in token and two view settings (last tab, portfolio sort).
+  except the sign-in token and one view setting (last tab).
   - `compass_records`: kind `items` (tasks, Mind, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
-  - `portfolio_records`: kind `holdings`, `pf` (fund values, USD→KWD rate) and `snaps` (one total per day, id = date). Shared with the Portfolio app.
-  - Both: row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
+  - Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
+  - `portfolio_records` (created by the same migration) belongs to the Portfolio app; Compass no longer reads or writes it.
 - Sign-in: `public/meshari-auth.js` (shared module, v1.1.0, unchanged copy). A new device asks for email and password once; after that it opens
   straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).
-- Live prices: Edge Function `quotes` (`supabase/functions/quotes/index.ts`) in the same project. Yahoo Finance, free, about 15 minutes delayed,
-  unofficial. Kuwait tickers are looked up as `<TICKER>.KW` and converted from fils to KWD.
 
 | File | What it does |
 |---|---|
@@ -26,5 +25,6 @@ Part of meshari.app. Mobile-first; installable on iPhone (Safari → Share → A
 | `public/meshari-auth.js` | Shared sign-in, Devices panel, sign out this device |
 | `public/sw.js` | Service worker: caches the app's files (never data) |
 | `supabase/migrations/` | Tables and security rules (already applied) |
+| `supabase/functions/quotes/` | Price function used by the old Portfolio tab; no longer called by Compass |
 
 Local development: `npm install`, then `npm run dev` (sign-in works on localhost; the session is kept in that site's storage).
