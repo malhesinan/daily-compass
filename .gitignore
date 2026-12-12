@@ -3,13 +3,7 @@ dist
 .env
 .env.local
 .DS_Store
-# Personal data: never commit
-daily-compass-export.json
-daily-compass-backup-*.json
 .claude/
 
-# One-off data loads (personal data)
-portfolio-*.sql
-
-# One-off wish list loads (personal data)
-wishlist-*.sql
+# Personal data: never commit (files from "Export backup")
+daily-compass-backup-*.json

@@ -423,7 +423,7 @@ function holdingForm(a,h){
   '<div class="field"><label for="'+p+'name">Company (optional)</label><input type="text" id="'+p+'name" value="'+esc(h?h.name:"")+'"></div></div>'+
   '<div class="frow"><div class="field"><label for="'+p+'shares">'+(h?"Shares held":"Shares bought")+'</label><input type="number" inputmode="decimal" id="'+p+'shares" value="'+esc(h?h.shares:"")+'"></div>'+
   '<div class="field"><label for="'+p+'avg">'+(h?"Average cost":"Price paid")+' ('+ccyOf(a)+')</label><input type="number" inputmode="decimal" id="'+p+'avg" value="'+esc(h?h.avg:"")+'"></div>'+
-  '<div class="field"><label for="'+p+'price">'+(sb?"Last price (updates automatically)":"Last price (optional)")+'</label><input type="number" inputmode="decimal" id="'+p+'price" value="'+esc(h?lastPx(h).px??"":"")+'"></div></div>'+
+  '<div class="field"><label for="'+p+'price">'+"Last price (updates automatically)"+'</label><input type="number" inputmode="decimal" id="'+p+'price" value="'+esc(h?lastPx(h).px??"":"")+'"></div></div>'+
   (h&&ccyOf(a)==="USD"?'<div class="field"><label for="he-acct">Category</label><select id="he-acct">'+ACCTS.filter(x=>x[2]==="USD").map(([id,n])=>'<option value="'+id+'"'+(id===a?" selected":"")+'>'+esc(n)+'</option>').join("")+'</select></div>':"")+
   (a==="kw"?'<p class="hint">Enter prices in KWD: 845 fils is 0.845.</p>':"")}
 
@@ -459,7 +459,6 @@ function liveRender(){const el=document.activeElement;if(S.tab==="portfolio"&&!(
 setInterval(()=>{if(S.tab==="portfolio"&&document.visibilityState==="visible")refreshPrices()},LIVE_MS);
 document.addEventListener("visibilitychange",()=>{if(S.tab==="portfolio"&&document.visibilityState==="visible")refreshPrices()});
 function priceStatus(){
- if(!sb)return'<p class="hint">Demo mode: prices are entered by hand.</p>';
  const t=S.pxAt?new Date(S.pxAt).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
  const msg=S.pxState==="loading"?"Updating prices…":S.pxState==="error"?"Couldn't update prices just now. Trying again shortly.":t?"Live prices, updated "+t+". Refreshes every 30 seconds (Yahoo Finance).":"Prices update automatically.";
  let h='<div class="frow" style="align-items:center"><p class="hint" style="flex:1 1 200px">'+msg+'</p><button class="btn ghost" data-act="px" style="flex:0 0 auto;padding:6px 12px;font-size:13px"'+(S.pxState==="loading"?" disabled":"")+'>Refresh prices</button></div>';
