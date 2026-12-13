@@ -25,6 +25,5 @@ Investments are in their own app, Portfolio (https://portfolio.meshari.app); the
 | `public/meshari-auth.js` | Shared sign-in, Devices panel, sign out this device |
 | `public/sw.js` | Service worker: caches the app's files (never data) |
 | `supabase/migrations/` | Tables and security rules (already applied) |
-| `supabase/functions/quotes/` | Price function used by the old Portfolio tab; no longer called by Compass |
 
 Local development: `npm install`, then `npm run dev` (sign-in works on localhost; the session is kept in that site's storage).
