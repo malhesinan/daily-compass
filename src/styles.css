@@ -108,42 +108,17 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .daybtn{border:0;background:none;padding:4px 0;font:inherit;font-size:11.5px;border-radius:10px}
 .daybtn[aria-pressed=true]{color:var(--ink);font-weight:600}
 .daybtn[aria-pressed=true] .dot{outline:2px solid var(--brick);outline-offset:2px}
-.rank{font-family:var(--f-mono);color:var(--brick);font-size:15px;width:22px;flex:none}
-.updown{display:flex;flex-direction:column;gap:2px}
-.updown button{border:1px solid var(--line);background:var(--surface);border-radius:6px;width:28px;height:22px;padding:0;display:grid;place-items:center;color:var(--muted)}
-.updown svg{width:12px;height:12px}
 .note{white-space:pre-wrap;overflow-wrap:anywhere}
 .total{font-family:var(--f-mono);font-size:14px;color:var(--navy)}
 a{color:var(--navy)}
 /* tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
-.tabs-in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabs-in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 .tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:10px;min-width:0;letter-spacing:-.01em;font-weight:500;color:var(--muted);border-radius:10px}
 .tab svg{width:20px;height:20px}
 .tab[aria-current=page]{color:var(--brick)}
-/* shared: big numbers (Mind load) and hints */
-.big{font-family:var(--f-mono);font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+/* hints */
 .hint{font-size:12.5px;color:var(--muted);margin:0}
-/* on my mind */
-.load{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.load .big{color:var(--brick)}
-.wt{display:flex;gap:3px;flex:none}
-.wt i{width:7px;height:16px;border-radius:2px;background:var(--line)}
-.wt i.on{background:var(--brick)}
-.row-side{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
-.ktag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap}
-.ktag.k-decide{background:var(--brick-soft);color:var(--brick)}
-.ktag.k-act{background:var(--navy-soft);color:var(--navy)}
-.ktag.k-wait{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
-/* the status stripe runs down the whole card, including the button bar under it */
-.row.k-decide,.row.k-act,.row.k-wait{border-left-width:4px}
-.row.k-decide .row-top,.row.k-act .row-top,.row.k-wait .row-top{border-left:0}
-.row.k-decide{border-left-color:var(--brick)}
-.row.k-act{border-left-color:var(--navy)}
-.row.k-wait{border-left-color:var(--line)}
-.nextline{font-size:13px;color:var(--ink)}
-.nextline em{font-style:normal;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
-.flag{font-size:12px;color:var(--amber);font-weight:600}
 .linkbtn{border:0;background:none;color:var(--navy);padding:4px 0;font-size:13.5px;font-weight:600;text-align:left}
 /* timeline */
 .tl{display:flex;flex-direction:column;gap:6px}
@@ -156,7 +131,6 @@ a{color:var(--navy)}
 .tl-row.late .tl-date b{color:var(--brick)}
 .src{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--navy-soft);color:var(--navy);flex:none}
 .src.s-wishes{background:var(--amber-soft);color:var(--amber)}
-.src.s-mind{background:var(--brick-soft);color:var(--brick)}
 .src.s-plans{background:var(--ok-soft);color:var(--ok)}
 .tl-left{font-family:var(--f-mono);font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap}
 .tl-left.late{color:var(--brick);font-weight:500}

@@ -2,6 +2,7 @@
 // Two formats are accepted:
 // 1. A Daily Compass backup: { items: [...], checkins: {...} }
 //    Older backups also hold holdings, pf and snaps: those belong to the Portfolio app now and are skipped.
+//    Mind items (type "mind" or the older "goals") are skipped too: the Mind tab was removed in v2.2.0.
 // 2. The old task list: [ { text, area | category, priority: now|soon|later|high|medium|low, done, pinned, created } ]
 
 const COLLECTIONS = ["items", "checkins"];
@@ -36,7 +37,7 @@ export function importToDocs(text, S, uid) {
         for (const x of v) {
           if (!x || typeof x !== "object") continue;
           const { id, ...data } = x;
-          if (data.type === "notes") continue; // the Notes tab was removed
+          if (["notes", "mind", "goals"].includes(data.type)) continue; // the Notes and Mind tabs were removed
           docs.push({ coll, id: String(id || uid()), data });
         }
       } else {

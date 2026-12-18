@@ -13,18 +13,15 @@ const TABS=[
  TEST_TIMELINE?["today","Timeline",'<path d="M4 6h3M4 12h3M4 18h3"/><circle cx="11" cy="6" r="1.6"/><circle cx="11" cy="12" r="1.6"/><circle cx="11" cy="18" r="1.6"/><path d="M15 6h5M15 12h5M15 18h5"/>']
   :["today","Today",'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
  ["tasks","To-do",'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>'],
- ["goals","Mind",'<path d="M7 18a4 4 0 0 1-.7-7.9A5.5 5.5 0 0 1 17 8.5a4.2 4.2 0 0 1 .5 8.4z"/><circle cx="6" cy="21" r="1"/>'],
  ["plans","Plans",'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
  ["wishes","Wish list",'<path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7c-2-4-6-4-6-1s6 1 6 1zM12 7c2-4 6-4 6-1s-6 1-6 1z"/>']
 ];
-// The Portfolio tab moved to its own app (portfolio.meshari.app), Dec 2026.
+// The Portfolio tab moved to its own app (portfolio.meshari.app), Dec 2026. The Mind tab was removed in v2.2.0 (Dec 2026).
 const ICON_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 const NEXT_LIMIT=5;
-const ICON_UP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 15l6-6 6 6"/></svg>';
-const ICON_DOWN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>';
 
-const S={addKind:"decide",addWt:3,showParked:false,items:[],checkins:{},tab:"today",open:null,adding:null,confirmDel:null,draft:[],addPrio:"normal",addCat:"Personal",loaded:false,mode:"loading",err:""};
-// A device last left on the Portfolio tab opens on the first tab; its saved portfolio sort is cleared.
+const S={items:[],checkins:{},tab:"today",open:null,adding:null,confirmDel:null,draft:[],addPrio:"normal",addCat:"Personal",loaded:false,mode:"loading",err:""};
+// A device last left on a removed tab (Portfolio, Mind) opens on the first tab; the saved portfolio sort is cleared.
 try{localStorage.removeItem("dc-pfsort");const t=localStorage.getItem("dc-tab");if(t&&TABS.some(x=>x[0]===t))S.tab=t;else localStorage.removeItem("dc-tab")}catch(e){}
 
 /* ---------- dates ---------- */
@@ -147,10 +144,10 @@ function editor(it){
  const t=it.type;let h='<div class="edit">';
  h+='<div class="field"><label for="e-title">Title</label><input type="text" id="e-title" value="'+esc(it.title)+'"></div>';
  if(t==="tasks")h+='<div class="field"><label>Category</label>'+catSeg("e-cat",catOf(it))+'</div>';
- if(t!=="goals")h+='<div class="field"><label>Priority</label>'+prioSeg("e-prio",it.prio||"normal")+'</div>';
+ h+='<div class="field"><label>Priority</label>'+prioSeg("e-prio",it.prio||"normal")+'</div>';
  if(t==="tasks"||t==="plans"||t==="wishes")h+='<div class="field"><label for="e-due">'+(t==="tasks"?"Due":"Target date")+'</label><input type="date" id="e-due" value="'+esc(it.due||"")+'"></div>';
  if(t==="wishes")h+='<div class="frow"><div class="field"><label for="e-price">Price (KD)</label><input type="number" inputmode="decimal" id="e-price" value="'+esc(it.price??"")+'"></div><div class="field"><label for="e-link">Link</label><input type="url" id="e-link" value="'+esc(it.link||"")+'"></div></div>';
- h+='<div class="field"><label for="e-note">'+(t==="goals"?"Why it matters":"Details")+'</label><textarea id="e-note"'+(t==="plans"?' class="grow"':"")+'>'+esc(it.note||"")+'</textarea></div>';
+ h+='<div class="field"><label for="e-note">Details</label><textarea id="e-note"'+(t==="plans"?' class="grow"':"")+'>'+esc(it.note||"")+'</textarea></div>';
  h+='<div class="actions"><button class="btn danger" data-act="del" data-id="'+it.id+'">'+(S.confirmDel===it.id?"Tap again to delete":"Delete")+'</button><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save" data-id="'+it.id+'">Save</button></div></div>';
  return h}
 
@@ -229,25 +226,24 @@ function addToggle(key){const on=S.adding===key;
  return'<button class="addbtn'+(on?' on':'')+'" data-act="addToggle" data-key="'+key+'" aria-label="'+(on?"Close":"Add")+'" aria-expanded="'+on+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+(on?'<path d="M6 6l12 12M18 6L6 18"/>':'<path d="M12 5v14M5 12h14"/>')+'</svg></button>'}
 function quickAdd(type){
  if(S.adding!==type)return"";
- let h='<section class="card"><div class="field"><label for="q-title">'+({tasks:"New task",goals:"New priority",plans:"New plan",wishes:"Add to wish list"})[type]+'</label>';
- h+='<input type="text" id="q-title" placeholder="'+({tasks:"What needs doing?",goals:"e.g. Family stability first",plans:"e.g. Classic Porsche import",wishes:"e.g. Outdoor jacket"})[type]+'">';
+ let h='<section class="card"><div class="field"><label for="q-title">'+({tasks:"New task",plans:"New plan",wishes:"Add to wish list"})[type]+'</label>';
+ h+='<input type="text" id="q-title" placeholder="'+({tasks:"What needs doing?",plans:"e.g. Classic Porsche import",wishes:"e.g. Outdoor jacket"})[type]+'">';
  h+='</div>';
  if(type==="tasks")h+=catSeg("addCat",S.addCat);
  if(type==="tasks"||type==="plans"||type==="wishes")h+=prioSeg("addPrio",S.addPrio);
  if(type==="tasks"||type==="plans"||type==="wishes")h+='<div class="field"><label for="q-due">'+(type==="tasks"?"Due (optional)":"Target date (optional)")+'</label><input type="date" id="q-due"></div>';
  if(type==="wishes")h+='<div class="frow"><div class="field"><label for="q-price">Price (KD)</label><input type="number" inputmode="decimal" id="q-price"></div><div class="field"><label for="q-link">Link</label><input type="url" id="q-link"></div></div>';
- if(type==="goals")h+='<div class="field"><label for="q-note">Why it matters</label><input type="text" id="q-note"></div>';
  h+='<div class="actions"><button class="btn" data-act="add" data-type="'+type+'">Add</button></div></section>';
  return h}
 
-const SRC={tasks:"To-do",plans:"Plan",wishes:"Wish",mind:"Mind"};
-const SRC_TAB={tasks:"tasks",plans:"plans",wishes:"wishes",mind:"goals"};
+// Mind items (type "mind") no longer show anywhere: the Mind tab was removed in v2.2.0.
+const SRC={tasks:"To-do",plans:"Plan",wishes:"Wish"};
+const SRC_TAB={tasks:"tasks",plans:"plans",wishes:"wishes"};
 function dated(){return S.items.filter(x=>SRC[x.type]&&!x.done&&x.due).sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:byPrio(a,b))}
 function tlRow(x){const n=daysTo(x.due),d=parse(x.due),late=n<0;
  const left=late?(-n)+"d late":n===0?"today":n===1?"tomorrow":"in "+n+"d";
- const lab=x.type==="mind"?DATE_LABEL[x.kind]+" · ":"";
  return'<div class="tl-row'+(late?" late":"")+'"><div class="tl-date"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString("en-GB",{month:"short"})+'</span></div>'+
-  '<button class="row-main" data-act="goto" data-id="'+x.id+'"><span class="row-title">'+esc(x.title)+'</span><span class="row-meta"><span class="src s-'+x.type+'">'+SRC[x.type]+'</span>'+(x.type==="tasks"?catOf(x):"")+(x.prio&&x.type!=="mind"?" "+pill(x.prio):"")+'<span>'+lab+d.toLocaleDateString("en-GB",{weekday:"short"})+'</span></span></button>'+
+  '<button class="row-main" data-act="goto" data-id="'+x.id+'"><span class="row-title">'+esc(x.title)+'</span><span class="row-meta"><span class="src s-'+x.type+'">'+SRC[x.type]+'</span>'+(x.type==="tasks"?catOf(x):"")+(x.prio?" "+pill(x.prio):"")+'<span>'+d.toLocaleDateString("en-GB",{weekday:"short"})+'</span></span></button>'+
   '<span class="tl-left'+(late?" late":"")+'">'+left+'</span></div>'}
 // Today's "Coming up this week", which expands into the full timeline: everything open with a date, grouped.
 const TL_GROUPS=[["Overdue",x=>daysTo(x.due)<0],["Today",x=>daysTo(x.due)===0],["Tomorrow",x=>daysTo(x.due)===1],["Next 7 days",x=>{const n=daysTo(x.due);return n>=2&&n<=7}],["Next 30 days",x=>{const n=daysTo(x.due);return n>7&&n<=30}],["Later",x=>daysTo(x.due)>30]];
@@ -265,7 +261,7 @@ function timeline(){
 function vTimeline(){
  const all=dated(),soon=all.filter(x=>daysTo(x.due)<=7).length;
  let h='<header class="head"><div><div class="eyebrow">Everything with a date</div><h1>Timeline</h1></div><div class="mono muted">'+soon+' in the next 7 days</div></header>';
- if(!all.length)h+='<div class="empty">Nothing dated yet. Add a due or target date to tasks, plans, wishes or On my mind items and they appear here in order.</div>';
+ if(!all.length)h+='<div class="empty">Nothing dated yet. Add a due or target date to tasks, plans or wishes and they appear here in order.</div>';
  TL_GROUPS.forEach(([g,f])=>{const L=all.filter(f);if(!L.length)return;
   h+='<section class="section"><div class="section-h"><h3'+(g==="Overdue"?' style="color:var(--brick)"':"")+'>'+g+'</h3><span class="mono muted">'+L.length+'</span></div><div class="tl">'+L.map(tlRow).join("")+'</div></section>'});
  return h+undatedHint()}
@@ -282,52 +278,6 @@ function vTasks(){
  CATS.forEach(c=>{const l=rest.filter(x=>catOf(x)===c);
   h+='<section class="section"><div class="section-h"><h3>'+c+'</h3><span class="mono muted">'+l.length+'</span></div>'+(l.length?'<div class="list">'+l.map(x=>row(x)).join("")+'</div>':'<div class="empty">No open tasks.</div>')+'</section>'});
  h+='<section class="section"><div class="section-h"><h3 class="muted">Done this week</h3><span class="mono muted">'+doneW.length+'</span></div>'+(doneW.length?'<div class="list">'+doneW.map(x=>row(x,{cat:true,noPill:true})).join("")+'</div>':'<div class="empty">Ticked tasks land here until Saturday night.</div>')+'</section>';
- return h}
-
-// Each loop's status. The saved keys are older than the names: decide = Thinking, act = Decided, wait = Waiting.
-const KINDS=[["decide","Thinking","Not decided yet. Name what's missing and set a decide-by date."],["act","Decided","Decided, with an action still to take. Make it a task or mark it done."],["wait","Waiting","Waiting for something to happen. Parked until the check-back date."]];
-const KIND_LABEL=Object.fromEntries(KINDS.map(([k,l])=>[k,l]));
-const NEXT_LABEL={decide:"What's missing",act:"Action to take",wait:"Waiting on"};
-const NEXT_EMPTY={decide:"Name what's missing",act:"Add the action to take",wait:"Add what you're waiting on"};
-const DATE_LABEL={decide:"Decide by",act:"Act by",wait:"Check back on"};
-function wtBar(w){w=w||1;return'<span class="wt" aria-label="Weight '+w+' of 5">'+[1,2,3,4,5].map(i=>'<i class="'+(i<=w?"on":"")+'"></i>').join("")+'</span>'}
-function wtSeg(name,v){return'<div class="seg" role="group" aria-label="Weight">'+[1,2,3,4,5].map(i=>'<button type="button" data-act="seg" data-name="'+name+'" data-val="'+i+'" aria-pressed="'+(String(v)===String(i))+'">'+i+'</button>').join("")+'</div>'}
-function kindSeg(name,v){return'<div class="seg" role="group" aria-label="Status">'+KINDS.map(([k,l])=>'<button type="button" data-act="seg" data-name="'+name+'" data-val="'+k+'" aria-pressed="'+(v===k)+'">'+l+'</button>').join("")+'</div>'}
-const parked=x=>x.kind==="wait"&&x.due&&daysTo(x.due)>0;
-function mindEditor(x){
- return'<div class="edit"><div class="field"><label for="m-title">What\'s on your mind</label><input type="text" id="m-title" value="'+esc(x.title)+'"></div>'+
- '<div class="field"><label>Status</label>'+kindSeg("m-kind",x.kind)+'</div>'+
- '<div class="field"><label>Weight: how much headspace it takes</label>'+wtSeg("m-wt",x.weight||3)+'</div>'+
- '<div class="field"><label for="m-next">'+NEXT_LABEL[x.kind||"act"]+'</label><input type="text" id="m-next" value="'+esc(x.next||"")+'"></div>'+
- '<div class="field"><label for="m-due">'+DATE_LABEL[x.kind||"act"]+'</label><input type="date" id="m-due" value="'+esc(x.due||"")+'"></div>'+
- '<div class="actions"><button class="btn danger" data-act="del" data-id="'+x.id+'">'+(S.confirmDel===x.id?"Tap again to drop it":"Drop it")+'</button><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="msave" data-id="'+x.id+'">Save</button></div></div>'}
-function mindRow(x){
- const open=S.open===x.id,stale=Date.now()-(x.updatedAt||x.createdAt||Date.now())>21*864e5;
- let meta=[];if(x.due)meta.push(DATE_LABEL[x.kind]+" "+dueLabel(x.due));
- if(stale)meta.push('<span class="flag">Stuck 3+ weeks: decide, delegate or drop</span>');
- let h='<div class="row k-'+esc(x.kind)+'"><div class="row-top"><button class="row-main" data-act="open" data-id="'+x.id+'" aria-expanded="'+open+'"><span class="row-title">'+esc(x.title)+'</span>'+
-  (x.next?'<span class="nextline"><em>'+NEXT_LABEL[x.kind]+'</em>'+esc(x.next)+'</span>':'<span class="row-meta"><span class="flag">'+NEXT_EMPTY[x.kind]+'</span></span>')+
-  (meta.length?'<span class="row-meta">'+meta.join(" · ")+'</span>':"")+'</button><div class="row-side"><span class="ktag k-'+esc(x.kind)+'">'+KIND_LABEL[x.kind]+'</span>'+wtBar(x.weight)+'</div></div>';
- if(!open){const btns=[];
-  if(x.kind==="decide")btns.push('<button class="linkbtn" data-act="mdecided" data-id="'+x.id+'">Decided →</button>');
-  if(x.kind==="act"&&x.next)btns.push('<button class="linkbtn" data-act="mtask" data-id="'+x.id+'">Make it a task →</button>');
-  if(x.kind!=="decide")btns.push('<button class="linkbtn" data-act="mresolve" data-id="'+x.id+'" style="color:var(--ok)">Done</button>');
-  h+='<div style="display:flex;gap:16px;justify-content:flex-end;padding:0 12px 8px">'+btns.join("")+'</div>'}
- return h+(open?mindEditor(x):"")+'</div>'}
-function vGoals(){
- const all=of("mind"),active=all.filter(x=>!x.done),ws=weekStart();
- const visible=active.filter(x=>!parked(x)),hidden=active.filter(parked);
- const load=visible.reduce((s,x)=>s+(x.weight||1),0);
- const closed=all.filter(x=>x.done&&(x.doneAt||0)>=ws);
- let h='<header class="head"><div><div class="eyebrow">Open loops</div><h1>On my mind</h1></div><div class="head-r"><div class="load"><span class="eyebrow">Mental load</span><span class="big">'+load+'</span><span class="mono muted">/ '+(visible.length*5||35)+'</span></div>'+addToggle("mind")+'</div></header>';
- if(visible.length>7)h+='<div class="notice">'+visible.length+' active loops. Keep it to 7: move clear actions to To-do and bigger projects to Plans.</div>';
- if(S.adding==="mind")h+='<section class="card"><div class="field"><label for="m-new">Brain dump</label><input type="text" id="m-new" placeholder="What keeps coming back to you?"></div>'+kindSeg("addKind",S.addKind)+'<div class="field"><label>Weight</label>'+wtSeg("addWt",S.addWt)+'</div><div class="actions"><button class="btn" data-act="madd">Add</button></div></section>';
- // One list, heaviest first; each row shows its status above the weight bar
- const L=visible.sort((a,b)=>(b.weight||0)-(a.weight||0)||((a.due||"9")<(b.due||"9")?-1:(a.due||"9")>(b.due||"9")?1:0));
- h+='<section class="section">'+(L.length?'<div class="list">'+L.map(mindRow).join("")+'</div>':'<div class="empty">Nothing on your mind.</div>')+'</section>';
- if(hidden.length){h+='<section class="section"><button class="linkbtn" data-act="mparked">'+(S.showParked?"Hide":"Show")+' '+hidden.length+' parked until their check-back date</button>'+(S.showParked?'<div class="list">'+hidden.sort((a,b)=>a.due<b.due?-1:1).map(mindRow).join("")+'</div>':"")+'</section>'}
- h+='<section class="section"><div class="section-h"><h3 class="muted">Closed this week</h3><span class="mono muted">'+closed.length+'</span></div>'+(closed.length?'<div class="list">'+closed.map(x=>'<div class="row done"><div class="row-top"><span class="row-main"><span class="row-title">'+esc(x.title)+'</span><span class="row-meta">'+esc(x.closedAs||"Done")+'</span></span><button class="linkbtn" data-act="mreopen" data-id="'+x.id+'">Reopen</button></div></div>').join("")+'</div>':'<div class="empty">Loops you close land here. Each one is headspace back.</div>')+'</section>';
- h+='<p class="hint">Weekly review: re-score each weight and check anything flagged as stuck.</p>';
  return h}
 
 function vPlans(){
@@ -376,7 +326,7 @@ function render(){
  if(S.err)h+='<div class="notice">'+esc(S.err)+'</div>';
  if(!S.loaded)h+='<p class="muted">Loading your board…</p>';
  else if(S.panel==="import")h+=vImport();
- else h+=({today:TEST_TIMELINE?vTimeline:vToday,tasks:vTasks,goals:vGoals,plans:vPlans,wishes:vWishes})[S.tab]();
+ else h+=({today:TEST_TIMELINE?vTimeline:vToday,tasks:vTasks,plans:vPlans,wishes:vWishes})[S.tab]();
  if(S.loaded)h+=footer();
  app.innerHTML=h;
  if(!S.fresh)for(const id in keep){const el=document.getElementById(id);if(el)el.value=keep[id]}
@@ -397,7 +347,7 @@ async function act(a,d){
  S.err="";
  switch(a){
  case"tab":S.fresh=true;S.tab=d.tab;S.open=null;S.adding=null;try{localStorage.setItem("dc-tab",S.tab)}catch(e){}render();window.scrollTo(0,0);break;
- case"seg":document.querySelectorAll('[data-name="'+d.name+'"]').forEach(b=>b.setAttribute("aria-pressed",b.dataset.val===d.val));if(d.name==="addPrio")S.addPrio=d.val;if(d.name==="addCat")S.addCat=d.val;if(d.name==="addKind")S.addKind=d.val;if(d.name==="addWt")S.addWt=Number(d.val);if(d.name==="m-kind"){const nl=document.querySelector('label[for="m-next"]'),dl=document.querySelector('label[for="m-due"]');if(nl)nl.textContent=NEXT_LABEL[d.val];if(dl)dl.textContent=DATE_LABEL[d.val]}break;
+ case"seg":document.querySelectorAll('[data-name="'+d.name+'"]').forEach(b=>b.setAttribute("aria-pressed",b.dataset.val===d.val));if(d.name==="addPrio")S.addPrio=d.val;if(d.name==="addCat")S.addCat=d.val;break;
  case"open":S.fresh=true;S.open=S.open===d.id?null:d.id;S.confirmDel=null;render();break;
  case"goto":{const x=item(d.id);if(!x)return;if(S.tab!==SRC_TAB[x.type])S.adding=null;S.tab=SRC_TAB[x.type];S.fresh=true;S.open=x.id;S.confirmDel=null;try{localStorage.setItem("dc-tab",S.tab)}catch(e){}render();setTimeout(()=>{const el=document.querySelector('[data-act="open"][data-id="'+x.id+'"]');if(el)el.scrollIntoView({block:"center"})},30);break}
  case"close":S.open=null;S.confirmDel=null;render();break;
@@ -424,8 +374,7 @@ async function act(a,d){
   if(t==="tasks"){v.cat=S.addCat;v.prio=S.addPrio;v.due=val("q-due")}
   if(t==="plans"){v.prio=S.addPrio;v.due=val("q-due")}
   if(t==="wishes"){v.prio=S.addPrio;v.price=val("q-price");v.link=val("q-link");v.due=val("q-due")}
-  if(t==="goals"){v.note=val("q-note");v.rank=of("goals").reduce((m,x)=>Math.max(m,x.rank??0),0)+1}
-  clear("q-title","q-due","q-price","q-link","q-note");S.addPrio="normal";
+  clear("q-title","q-due","q-price","q-link");S.addPrio="normal";
   await put("items",uid(),v);break}
  case"save":{const it=item(d.id);if(!it)return;const ch={title:val("e-title")||it.title,note:val("e-note")};
   if(segVal("e-prio"))ch.prio=segVal("e-prio");if(segVal("e-cat"))ch.cat=segVal("e-cat");
@@ -433,9 +382,6 @@ async function act(a,d){
   if(document.getElementById("e-price")){ch.price=val("e-price");ch.link=val("e-link")}
   S.open=null;patch(d.id,ch);break}
  case"del":if(S.confirmDel!==d.id){S.confirmDel=d.id;render();return}S.confirmDel=null;S.open=null;await del("items",d.id);break;
- case"move":{const g=of("goals").sort((a,b)=>(a.rank??0)-(b.rank??0));const i=g.findIndex(x=>x.id===d.id),j=i+Number(d.d);if(j<0||j>=g.length)return;
-  const ra=g.map((x,k)=>k);[ra[i],ra[j]]=[ra[j],ra[i]];
-  for(let k=0;k<g.length;k++){if((g[k].rank??-1)!==ra[k]){const v={...g[k],rank:ra[k]};delete v.id;await put("items",g[k].id,v)}}break}
  case"draft":{const it=item(d.id);if(it&&S.draft.length<3){S.draft.push({t:it.title,itemId:it.id});render()}break}
  case"draftText":{const t=val("ci-add");if(t&&S.draft.length<3){clear("ci-add");S.draft.push({t,itemId:null});render()}break}
  case"undraft":S.draft.splice(Number(d.i),1);render();break;
@@ -450,17 +396,7 @@ async function act(a,d){
  case"focusToggle":{const k=today(),c=S.checkins[k];if(!c)return;const f=(c.focus||[]).map(x=>({...x}));const x=f[Number(d.i)];x.done=!x.done;
   await put("checkins",k,{...c,focus:f});if(x.itemId&&item(x.itemId))patch(x.itemId,x.done?{done:true,doneAt:Date.now(),star:false}:{done:false,doneAt:null});break}
  case"addToggle":S.adding=S.adding===d.key?null:d.key;S.addPrio="normal";render();
-  if(S.adding)setTimeout(()=>{const el=document.getElementById(S.adding==="mind"?"m-new":"q-title");if(el)el.focus()},30);break;
- case"madd":{const t=val("m-new");if(!t){document.getElementById("m-new").focus();return}clear("m-new");
-  await put("items",uid(),{type:"mind",title:t,kind:S.addKind,weight:S.addWt,next:"",due:"",done:false,createdAt:Date.now(),updatedAt:Date.now()});break}
- case"msave":{const x=item(d.id);if(!x)return;S.open=null;patch(d.id,{title:val("m-title")||x.title,kind:segVal("m-kind")||x.kind,weight:Number(segVal("m-wt")||x.weight||3),next:val("m-next"),due:val("m-due"),updatedAt:Date.now()});break}
- case"mresolve":patch(d.id,{done:true,doneAt:Date.now(),closedAs:"Done"});break;
- // Thinking → Decided: the decide-by date and what was missing no longer apply, so open it to fill in the action
- case"mdecided":S.fresh=true;S.open=d.id;S.confirmDel=null;patch(d.id,{kind:"act",next:"",due:"",updatedAt:Date.now()});setTimeout(()=>{const el=document.getElementById("m-next");if(el)el.focus()},30);break;
- case"mreopen":patch(d.id,{done:false,doneAt:null,updatedAt:Date.now()});break;
- case"mtask":{const x=item(d.id);if(!x||!x.next)return;await put("items",uid(),{type:"tasks",title:x.next,note:"From: "+x.title,cat:"Personal",prio:(x.weight||0)>=4?"high":"normal",due:x.due||"",done:false,createdAt:Date.now()});
-  patch(d.id,{done:true,doneAt:Date.now(),closedAs:"Moved to To-do"});break}
- case"mparked":S.showParked=!S.showParked;render();break;
+  if(S.adding)setTimeout(()=>{const el=document.getElementById("q-title");if(el)el.focus()},30);break;
  case"reflect":{const k=today(),c=S.checkins[k];if(c)await put("checkins",k,{...c,reflection:val("ci-ref")});break}
  }
 }
@@ -468,8 +404,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.shiftKey)return;const id=e.target.id;
  if(id==="q-title"&&e.target.tagName==="INPUT"){e.preventDefault();act("add",{type:S.tab})}
  else if(id==="ci-add"){e.preventDefault();act("draftText",{})}
- else if(id==="pl-add"){e.preventDefault();act("planAdd",{})}
- else if(id==="m-new"){e.preventDefault();act("madd",{})}});
+ else if(id==="pl-add"){e.preventDefault();act("planAdd",{})}});
 // roll over at midnight if the page stays open
 let day=today();setInterval(()=>{if(today()!==day){day=today();S.draft=[];render()}},60000);
 export function startApp(opts){sb=opts.supabase;userId=opts.userId;S.started=true;document.body.classList.add("signed-in");render();init()}

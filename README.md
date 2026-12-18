@@ -1,14 +1,15 @@
 # Daily Compass
 
-Daily board: Timeline, To-do with a ★ Next 5 queue, Mind, Plans, Wish list (with target dates) and morning check-in.
+Daily board: Timeline, To-do with a ★ Next 5 queue, Plans, Wish list (with target dates) and morning check-in.
 Part of meshari.app. Mobile-first; installable on iPhone (Safari → Share → Add to Home Screen).
 Investments are in their own app, Portfolio (https://portfolio.meshari.app); the Portfolio tab was removed from Compass in v2.1.0 (Dec 2026).
+The Mind (On my mind) tab was removed in v2.2.0 (Dec 2026): Mind items are no longer shown anywhere, and Import skips them.
 
 - Live: https://compass.meshari.app
 - Stack: Vite + plain JavaScript, built and published to GitHub Pages by `.github/workflows/deploy.yml` on every push to `main`.
 - Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai). Nothing is kept in the browser
   except the sign-in token and one view setting (last tab).
-  - `compass_records`: kind `items` (tasks, Mind, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
+  - `compass_records`: kind `items` (tasks, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
   - Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
   - `portfolio_records` (created by the same migration) belongs to the Portfolio app; Compass no longer reads or writes it.
 - Sign-in: `public/meshari-auth.js` (shared module, v1.1.0, unchanged copy). A new device asks for email and password once; after that it opens
