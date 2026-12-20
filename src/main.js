@@ -11,7 +11,7 @@ try { ["dc-passcode", "dc-passcode-tries"].forEach((k) => localStorage.removeIte
 async function boot() {
   let r;
   try {
-    r = await window.MeshariAuth.start({ app: "Daily Compass", accent: "#1D3461" });
+    r = await window.MeshariAuth.start({ app: "Daily Compass", accent: "#2465F5" });
   } catch (e) {
     console.error(e);
     return showOffline(); // e.g. offline at start; "Try again" reloads the page

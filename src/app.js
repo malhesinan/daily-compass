@@ -10,15 +10,19 @@ const catOf=x=>x.cat==="Finance"||x.cat==="Investment"?"Investment":"Personal";
 // The first tab shows the Timeline page instead of Today (check-in, Plan ahead). Set to false to bring Today back.
 const TEST_TIMELINE=true;
 const TABS=[
- TEST_TIMELINE?["today","Timeline",'<path d="M4 6h3M4 12h3M4 18h3"/><circle cx="11" cy="6" r="1.6"/><circle cx="11" cy="12" r="1.6"/><circle cx="11" cy="18" r="1.6"/><path d="M15 6h5M15 12h5M15 18h5"/>']
+ TEST_TIMELINE?["today","Timeline",'<circle cx="5.5" cy="6" r="1.9"/><circle cx="5.5" cy="12" r="1.9"/><circle cx="5.5" cy="18" r="1.9"/><path d="M10.5 6H20M10.5 12H20M10.5 18H16"/>']
   :["today","Today",'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
- ["tasks","To-do",'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/>'],
- ["plans","Plans",'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
- ["wishes","Wish list",'<path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7c-2-4-6-4-6-1s6 1 6 1zM12 7c2-4 6-4 6-1s-6 1-6 1z"/>']
+ ["tasks","To-do",'<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7 5.3-5.6"/>'],
+ ["plans","Plans",'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.3h.01M12 17.3h.01"/>'],
+ ["wishes","Wish list",'<path d="M12 20.3s-8-4.7-8-10.4A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 8 2.7c0 5.7-8 10.4-8 10.4z"/>']
 ];
 // The Portfolio tab moved to its own app (portfolio.meshari.app), Dec 2026. The Mind tab was removed in v2.2.0 (Dec 2026).
 const ICON_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 const NEXT_LIMIT=5;
+// Compass brand: the arrow mark (same drawing as public/icons/icon.svg) and the wordmark, shown at the top of every page.
+const MARK='<svg viewBox="60 70 592 528" aria-hidden="true"><path fill-rule="evenodd" d="M624.6 84.3 L86.4 304.7 Q66 313 88 314.3 L296 317 C342 318 372 336 385 366 C389 375 392 382 394 390 L436.2 568.5 Q441 590 449.1 569.6 L636.8 96.4 Q645 76 624.6 84.3 Z M520 190 L359 317 C371 324 380 340 384 360 C386 334 392 305 411 284 Z"/></svg>';
+const BRAND='<div class="brand">'+MARK+'<span>Compass</span></div>';
+const ICON_STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
 
 const S={items:[],checkins:{},tab:"today",open:null,adding:null,confirmDel:null,draft:[],addPrio:"normal",addCat:"Personal",loaded:false,mode:"loading",err:""};
 // A device last left on a removed tab (Portfolio, Mind) opens on the first tab; the saved portfolio sort is cleared.
@@ -163,7 +167,7 @@ function row(it,opts={}){
   '<button class="check'+(done?" on":"")+'" data-act="toggle" data-id="'+it.id+'" aria-label="'+(done?"Mark not done":"Mark done")+'">'+(done?ICON_CHECK:"")+'</button>'+
   '<button class="row-main" data-act="open" data-id="'+it.id+'" aria-expanded="'+open+'"><span class="row-title">'+esc(it.title)+'</span>'+(meta.length?'<span class="row-meta">'+meta.join(" · ")+'</span>':"")+'</button>'+
   (opts.noPill?"":pill(p))+
-  (it.type==="tasks"&&!done?'<button class="star'+(it.star?" on":"")+'" data-act="star" data-id="'+it.id+'" aria-pressed="'+!!it.star+'" aria-label="'+(it.star?"Remove from Next 5":"Add to Next 5")+'">'+(it.star?"★":"☆")+'</button>':"")+
+  (it.type==="tasks"&&!done?'<button class="star'+(it.star?" on":"")+'" data-act="star" data-id="'+it.id+'" aria-pressed="'+!!it.star+'" aria-label="'+(it.star?"Remove from Next 5":"Add to Next 5")+'">'+ICON_STAR+'</button>':"")+
   '</div>'+(open?editor(it):"")+'</div>'}
 
 /* ---------- views ---------- */
@@ -255,7 +259,7 @@ function timeline(){
  if(!full){const soon=all.filter(x=>daysTo(x.due)<=7);
   return h+(soon.length?'<div class="tl">'+soon.slice(0,6).map(tlRow).join("")+'</div>':'<div class="empty">Nothing due in the next 7 days.</div>')+'</section>'}
  TL_GROUPS.forEach(([g,f])=>{const L=all.filter(f);if(!L.length)return;
-  h+='<div class="section-h tl-g"><h4'+(g==="Overdue"?' style="color:var(--brick)"':"")+'>'+g+'</h4><span class="mono muted">'+L.length+'</span></div><div class="tl">'+L.map(tlRow).join("")+'</div>'});
+  h+='<div class="section-h tl-g"><h4'+(g==="Overdue"?' class="late-h"':"")+'>'+g+'</h4><span class="mono muted">'+L.length+'</span></div><div class="tl">'+L.map(tlRow).join("")+'</div>'});
  return h+undatedHint()+'</section>'}
 // Timeline as a full page (shown in place of Today while TEST_TIMELINE is on)
 function vTimeline(){
@@ -263,7 +267,7 @@ function vTimeline(){
  let h='<header class="head"><div><div class="eyebrow">Everything with a date</div><h1>Timeline</h1></div><div class="mono muted">'+soon+' in the next 7 days</div></header>';
  if(!all.length)h+='<div class="empty">Nothing dated yet. Add a due or target date to tasks, plans or wishes and they appear here in order.</div>';
  TL_GROUPS.forEach(([g,f])=>{const L=all.filter(f);if(!L.length)return;
-  h+='<section class="section"><div class="section-h"><h3'+(g==="Overdue"?' style="color:var(--brick)"':"")+'>'+g+'</h3><span class="mono muted">'+L.length+'</span></div><div class="tl">'+L.map(tlRow).join("")+'</div></section>'});
+  h+='<section class="section"><div class="section-h"><h3'+(g==="Overdue"?' class="late-h"':"")+'>'+g+'</h3><span class="mono muted">'+L.length+'</span></div><div class="tl">'+L.map(tlRow).join("")+'</div></section>'});
  return h+undatedHint()}
 
 function vTasks(){
@@ -272,9 +276,9 @@ function vTasks(){
  let h='<header class="head"><div><div class="eyebrow">'+open.length+' open</div><h1>To-do</h1></div>'+addToggle("tasks")+'</header>'+quickAdd("tasks");
  const next=open.filter(x=>x.star).sort(byPrioAge),rest=open.filter(x=>!x.star);
  if(next.length<NEXT_LIMIT)S.nextFull=false;
- h+='<section class="section"><div class="section-h"><h3 style="color:var(--brick)">★ Next 5 to do</h3><span class="mono muted">'+next.length+'/'+NEXT_LIMIT+'</span></div>'+
+ h+='<section class="section"><div class="section-h"><h3 class="next-h">'+ICON_STAR+'Next 5 to do</h3><span class="mono muted">'+next.length+'/'+NEXT_LIMIT+'</span></div>'+
   (S.nextFull?'<div class="notice" role="status">Next 5 is full — finish or unstar one first.</div>':"")+
-  (next.length?'<div class="list">'+next.map(x=>row(x,{cat:true})).join("")+'</div>':'<div class="empty next-empty">Tap ☆ on any task to line up your next five.</div>')+'</section>';
+  (next.length?'<div class="list">'+next.map(x=>row(x,{cat:true})).join("")+'</div>':'<div class="empty next-empty">Tap <svg class="ico-inline" viewBox="0 0 24 24" aria-label="the star"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg> on any task to line up your next five.</div>')+'</section>';
  CATS.forEach(c=>{const l=rest.filter(x=>catOf(x)===c);
   h+='<section class="section"><div class="section-h"><h3>'+c+'</h3><span class="mono muted">'+l.length+'</span></div>'+(l.length?'<div class="list">'+l.map(x=>row(x)).join("")+'</div>':'<div class="empty">No open tasks.</div>')+'</section>'});
  h+='<section class="section"><div class="section-h"><h3 class="muted">Done this week</h3><span class="mono muted">'+doneW.length+'</span></div>'+(doneW.length?'<div class="list">'+doneW.map(x=>row(x,{cat:true,noPill:true})).join("")+'</div>':'<div class="empty">Ticked tasks land here until Saturday night.</div>')+'</section>';
@@ -319,8 +323,8 @@ function render(){
  const app=document.getElementById("app");
  const keep={};app.querySelectorAll("input[id],textarea[id]").forEach(el=>keep[el.id]=el.value);
  const act=document.activeElement&&document.activeElement.id;
- let h="";
- if(S.mode==="offline"){app.innerHTML=vOffline();document.getElementById("tabs").innerHTML="";return}
+ let h=BRAND;
+ if(S.mode==="offline"){app.innerHTML=BRAND+vOffline();document.getElementById("tabs").innerHTML="";return}
  if(S.sync==="offline")h+='<div class="notice">Offline. Keep the app open: changes not sent yet go to Supabase when you\'re back online.</div>';
  if(S.sync==="error")h+='<button class="notice notice-btn" data-act="retry">Couldn\'t sync just now. Tap to try again.</button>';
  if(S.err)h+='<div class="notice">'+esc(S.err)+'</div>';

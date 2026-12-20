@@ -4,6 +4,8 @@ Daily board: Timeline, To-do with a ★ Next 5 queue, Plans, Wish list (with tar
 Part of meshari.app. Mobile-first; installable on iPhone (Safari → Share → Add to Home Screen).
 Investments are in their own app, Portfolio (https://portfolio.meshari.app); the Portfolio tab was removed from Compass in v2.1.0 (Dec 2026).
 The Mind (On my mind) tab was removed in v2.2.0 (Dec 2026): Mind items are no longer shown anywhere, and Import skips them.
+Brand (v2.3.0, Dec 2026): Compass arrow logo and app icon (`public/icons/icon.svg`, PNGs rendered from it), colours Midnight Navy `#0B2049`,
+Royal Blue `#2465F5`, Soft Blue `#9EAFE9`, Cool Gray `#D6DDF0`, Mist `#F5F7FA`, fonts Sora (headings, numbers) and Inter (text). Look only: tabs and features unchanged.
 
 - Live: https://compass.meshari.app
 - Stack: Vite + plain JavaScript, built and published to GitHub Pages by `.github/workflows/deploy.yml` on every push to `main`.
