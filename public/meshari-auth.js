@@ -1,12 +1,18 @@
 /*!
  * meshari-auth.js — shared sign-in and trusted devices for all meshari.app apps
- * v1.1.0 · Dec 2026
+ * v1.2.0 · Dec 2026
  *
- * Rule: a new device asks for email + password once. After that it opens without a password
- * until you sign it out (from any app: Devices panel), or sign out on the device itself.
+ * Rule: a new device asks for email + password and then a 6-digit code from the authenticator
+ * app, once. After that it opens without a password or a code until you sign it out (from any
+ * app: Devices panel), or sign out on the device itself.
  * On *.meshari.app the sign-in is shared by every app, so one sign-in per device covers them all.
  * iPhone/iPad Home Screen apps keep their sign-in in their own storage instead (v1.1), so a
  * Home Screen icon left unopened for 7+ days no longer asks for the password again.
+ *
+ * v1.2: authenticator code (Supabase MFA, time-based 6-digit codes; any authenticator app works).
+ * While no authenticator is set up, the one-time setup is shown after sign-in: a QR code, a link
+ * that opens the authenticator on the same device, and the setup key. The database decides
+ * whether the code is required (public.meshari_session_active()); this file only asks for it.
  *
  * Use in each app:
  *   <script src="meshari-auth.js"></script>
@@ -31,6 +37,9 @@
   var CHUNK = 3000; // cookie chunk size (browsers allow ~4 KB per cookie)
   var RECHECK_MS = 60 * 1000; // re-check device trust when the app comes back to the screen
   var TZ = 'Asia/Kuwait';
+  var ISSUER = 'meshari.app'; // the name the authenticator app shows for the code
+  var SETUP_KEY = 'meshari-auth-setup'; // an unfinished authenticator setup on this device (its id only, never the key)
+  var SETUP_KEEP_MS = 30 * 60 * 1000;
 
   var host = location.hostname;
   var onMeshari = host === COOKIE_DOMAIN || host.slice(-(COOKIE_DOMAIN.length + 1)) === '.' + COOKIE_DOMAIN;
@@ -143,9 +152,10 @@
     'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ma-text);-webkit-font-smoothing:antialiased;line-height:1.4}',
     '@media (prefers-color-scheme:dark){.ma-root{--ma-bg:#0c0a09;--ma-card:#1c1917;--ma-text:#f5f5f4;--ma-muted:#a8a29e;--ma-line:#33302e;--ma-danger:#f87171}}',
     '.ma-root *{box-sizing:border-box}',
-    '.ma-screen{position:fixed;inset:0;z-index:2147483000;background:var(--ma-bg);display:flex;align-items:center;justify-content:center;',
+    // The card centres itself with margin:auto, so a card taller than the screen scrolls from its top.
+    '.ma-screen{position:fixed;inset:0;z-index:2147483000;background:var(--ma-bg);display:flex;',
     'padding:24px 16px calc(24px + env(safe-area-inset-bottom));overflow:auto}',
-    '.ma-card{width:100%;max-width:380px;background:var(--ma-card);border:1px solid var(--ma-line);border-radius:16px;padding:28px 22px}',
+    '.ma-card{width:100%;max-width:380px;margin:auto;background:var(--ma-card);border:1px solid var(--ma-line);border-radius:16px;padding:28px 22px}',
     '.ma-app{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ma-accent);margin:0 0 6px}',
     '.ma-h{font-size:24px;font-weight:700;margin:0 0 6px}',
     '.ma-sub{font-size:14px;line-height:1.45;color:var(--ma-muted);margin:0 0 22px}',
@@ -172,7 +182,19 @@
     '.ma-sm.ma-armed{background:var(--ma-danger);border-color:var(--ma-danger);color:#fff}',
     '.ma-sm[disabled]{opacity:.6;cursor:default}',
     '.ma-foot{border-top:1px solid var(--ma-line);padding-top:16px;display:grid;gap:10px}',
-    '.ma-foot .ma-sm{padding:11px 12px}'
+    '.ma-foot .ma-sm{padding:11px 12px}',
+    // v1.2: authenticator setup and code screens
+    '.ma-step{font-size:14px;font-weight:700;margin:0 0 10px}',
+    '.ma-hint{font-size:13px;line-height:1.45;color:var(--ma-muted);margin:0 0 8px}',
+    '.ma-qr{display:block;width:232px;max-width:100%;height:auto;aspect-ratio:1;margin:0 auto 14px;padding:8px;background:#fff;border:1px solid var(--ma-line);border-radius:12px}',
+    '.ma-alt{display:block;width:100%;font:inherit;font-size:15px;font-weight:600;line-height:1.3;text-align:center;text-decoration:none;padding:12px;',
+    'border:1px solid var(--ma-line);border-radius:10px;background:transparent;color:var(--ma-text);cursor:pointer;margin:0 0 14px}',
+    '.ma-key{display:flex;gap:8px;align-items:stretch;margin:0 0 22px}',
+    '.ma-key code{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;',
+    'overflow-wrap:anywhere;padding:8px 10px;border:1px dashed var(--ma-line);border-radius:8px;-webkit-user-select:all;user-select:all}',
+    '.ma-code{text-align:center;font-size:24px;font-weight:600;letter-spacing:.3em;font-variant-numeric:tabular-nums;padding-left:calc(14px + .3em)}',
+    '.ma-link{display:block;width:100%;font:inherit;font-size:14px;font-weight:600;text-align:center;border:0;background:none;color:var(--ma-muted);cursor:pointer;padding:14px 0 0}',
+    '.ma-link[disabled]{opacity:.6;cursor:default}'
   ].join('');
   function ensureStyles() {
     if (document.getElementById('ma-styles')) return;
@@ -187,6 +209,19 @@
     d.innerHTML = html;
     if (opts.accent) d.style.setProperty('--ma-accent', opts.accent);
     return d;
+  }
+  // A full-screen card (sign-in, authenticator setup, code). done() removes it.
+  function openScreen(html) {
+    ensureStyles();
+    var scr = node('ma-root ma-screen', html);
+    document.body.appendChild(scr);
+    var prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    scr.done = function () {
+      scr.remove();
+      document.documentElement.style.overflow = prevOverflow;
+    };
+    return scr;
   }
 
   // ---------- State ----------
@@ -217,9 +252,8 @@
 
   // ---------- Sign-in screen (new device only) ----------
   function showSignIn() {
-    ensureStyles();
     return new Promise(function (resolve) {
-      var scr = node('ma-root ma-screen',
+      var scr = openScreen(
         '<form class="ma-card" novalidate>' +
           '<p class="ma-app">' + esc(opts.app || 'meshari.app') + '</p>' +
           '<h1 class="ma-h">Sign in</h1>' +
@@ -231,9 +265,6 @@
           '<button class="ma-btn" type="submit">Sign in</button>' +
           '<p class="ma-err" role="alert"></p>' +
         '</form>');
-      document.body.appendChild(scr);
-      var prevOverflow = document.documentElement.style.overflow;
-      document.documentElement.style.overflow = 'hidden';
 
       var form = scr.querySelector('form');
       var email = form.elements.username, pass = form.elements.password;
@@ -255,11 +286,8 @@
             pass.select();
             return;
           }
-          return touch().then(function () {
-            scr.remove();
-            document.documentElement.style.overflow = prevOverflow;
-            resolve(r.data.session);
-          });
+          scr.done();
+          resolve(r.data.session);
         }).catch(function () {
           btn.disabled = false; btn.textContent = 'Sign in';
           err.textContent = 'No connection. Try again.';
@@ -267,6 +295,254 @@
       });
       setTimeout(function () { email.focus(); }, 50);
     });
+  }
+
+  // ---------- Authenticator code (second step, v1.2) ----------
+  // What Supabase says about a failed call.
+  function sessionGone(e) {
+    if (!e) return false;
+    return e.name === 'AuthSessionMissingError' || e.status === 401 ||
+      /^(session_not_found|session_expired|user_not_found|bad_jwt|no_authorization|refresh_token_not_found)$/.test(e.code || '') ||
+      /session.*(does not exist|not found|missing|expired)|user.*not found/i.test(e.message || '');
+  }
+  // Matches Supabase's error code, or its wording when the code is not passed on to the browser.
+  function isErr(e, code, words) {
+    return !!e && (e.code === code || words.test(e.message || ''));
+  }
+  function wrongCode(e) { return isErr(e, 'mfa_verification_failed', /invalid totp/i); }
+  // 'out' = the sign-in is gone; otherwise the sentence to show under the code box.
+  function codeProblem(e) {
+    if (sessionGone(e)) return 'out';
+    if (wrongCode(e)) return 'That code didn’t match. Enter the newest code.';
+    if (e && e.status === 429) return 'Too many tries. Wait a minute, then try again.';
+    var m = (e && e.message) || '';
+    if (!e || e.name === 'AuthRetryableFetchError' || /fetch|network/i.test(m)) return 'No connection. Try again.';
+    if (isErr(e, 'mfa_challenge_expired', /has expired/i) || isErr(e, 'mfa_ip_address_mismatch', /ip addresses mismatch/i)) return 'That took too long. Enter the newest code.';
+    return m || 'Could not check the code.';
+  }
+  function digits(s) { return String(s || '').replace(/\D/g, ''); }
+  var CODE_INPUT =
+    '<input class="ma-input ma-code" id="ma-code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" ' +
+    'autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="9" placeholder="••••••" aria-label="6-digit code" required>';
+
+  // Checks a code against each authenticator on the account (normally one). 'ok', 'out', or a sentence.
+  function verifyCode(ids, code, i) {
+    i = i || 0;
+    return sb.auth.mfa.challengeAndVerify({ factorId: ids[i], code: code }).then(function (r) {
+      if (!r.error) return 'ok';
+      if (wrongCode(r.error) && i + 1 < ids.length) return verifyCode(ids, code, i + 1);
+      return codeProblem(r.error);
+    }).catch(function () { return codeProblem(null); });
+  }
+
+  // Wires a code box + button inside `scr`. `ids` is a function returning the authenticator ids to try.
+  // `focus`: put the cursor in the code box straight away (not on the setup screen, where step 1 comes first).
+  function wireCode(scr, ids, label, finish, focus) {
+    var form = scr.querySelector('form');
+    var input = form.querySelector('.ma-code'), btn = form.querySelector('.ma-btn'), err = form.querySelector('.ma-err');
+    var busy = false;
+    function submit() {
+      if (busy) return;
+      var code = digits(input.value);
+      if (code.length !== 6) { err.textContent = 'Enter the 6-digit code.'; input.focus(); return; }
+      busy = true; btn.disabled = true; btn.textContent = 'Checking…'; err.textContent = '';
+      verifyCode(ids(), code).then(function (res) {
+        if (res === 'ok' || res === 'out') return finish(res);
+        busy = false; btn.disabled = false; btn.textContent = label;
+        err.textContent = res;
+        input.value = '';
+        input.focus();
+      });
+    }
+    form.onsubmit = function (e) { e.preventDefault(); submit(); };
+    input.addEventListener('input', function () {
+      var d = digits(input.value).slice(0, 6);
+      if (input.value !== d) input.value = d;
+      if (d.length === 6) setTimeout(submit, 0); // typed, pasted or filled in by the device: no extra tap
+    });
+    if (focus) setTimeout(function () { input.focus(); }, 50);
+  }
+
+  // Code screen: this device has passed the password but not yet the code.
+  function showCode(factors) {
+    return new Promise(function (resolve) {
+      var scr = openScreen(
+        '<form class="ma-card" novalidate>' +
+          '<p class="ma-app">' + esc(opts.app || 'meshari.app') + '</p>' +
+          '<h1 class="ma-h">Enter your code</h1>' +
+          '<p class="ma-sub">Open your authenticator and enter the 6-digit code for ' + esc(ISSUER) + '. This device is asked once.</p>' +
+          CODE_INPUT +
+          '<button class="ma-btn" type="submit">Continue</button>' +
+          '<p class="ma-err" role="alert"></p>' +
+          '<button class="ma-link" type="button" data-act="out">Sign out</button>' +
+        '</form>');
+      function finish(res) { scr.done(); resolve(res); }
+      scr.querySelector('[data-act="out"]').onclick = function () { finish('out'); };
+      wireCode(scr, function () { return factors.map(function (f) { return f.id; }); }, 'Continue', finish, true);
+    });
+  }
+
+  // An unfinished setup on this device: only the authenticator's id is kept, so the code can still be
+  // confirmed if the page reloads while you are in the authenticator app. The key itself is never stored.
+  function pendingSetup(all) {
+    try {
+      var p = JSON.parse(window.localStorage.getItem(SETUP_KEY) || 'null');
+      if (!p || !p.id || Date.now() - p.at > SETUP_KEEP_MS) return null;
+      for (var i = 0; i < all.length; i++) if (all[i].id === p.id && all[i].status !== 'verified') return p.id;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function rememberSetup(id) {
+    try {
+      if (id) window.localStorage.setItem(SETUP_KEY, JSON.stringify({ id: id, at: Date.now() }));
+      else window.localStorage.removeItem(SETUP_KEY);
+    } catch (e) { /* ignore */ }
+  }
+  // Removes setups that were started and never finished (a finished one can only be removed after its code).
+  function dropUnfinished(all) {
+    var p = Promise.resolve();
+    all.forEach(function (f) {
+      if (f.status === 'verified') return;
+      p = p.then(function () { return sb.auth.mfa.unenroll({ factorId: f.id }); }).catch(function () {});
+    });
+    return p;
+  }
+  function enroll(retry) {
+    var name = 'Authenticator · ' + fmt(Date.now()) + (retry ? ' · ' + Math.random().toString(36).slice(2, 5) : '');
+    return sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: name, issuer: ISSUER }).then(function (r) {
+      if (!retry && isErr(r.error, 'mfa_factor_name_conflict', /friendly name/i)) return enroll(true);
+      return r;
+    });
+  }
+
+  // Setup screen: no authenticator on the account yet.
+  // 'ok' = set up and this device confirmed, 'skip' = "Not now", 'out' = sign out, 'again' = check the account again.
+  function showSetup(all, canSkip) {
+    return new Promise(function (resolve) {
+      var scr = openScreen(
+        '<form class="ma-card" novalidate>' +
+          '<p class="ma-app">' + esc(opts.app || 'meshari.app') + '</p>' +
+          '<h1 class="ma-h">Set up your authenticator</h1>' +
+          '<p class="ma-sub">One time only. After this, a new device needs your password and a 6-digit code from your authenticator.</p>' +
+          '<div class="ma-setup"><p class="ma-hint">Preparing…</p></div>' +
+          '<p class="ma-err" role="alert"></p>' +
+          (canSkip ? '<button class="ma-link" type="button" data-act="skip">Not now</button>' : '') +
+          '<button class="ma-link" type="button" data-act="out">Sign out</button>' +
+        '</form>');
+      var form = scr.querySelector('form'), box = scr.querySelector('.ma-setup'), err = scr.querySelector('.ma-err');
+      var factorId = null, secret = '', closed = false;
+      var ua = navigator.userAgent;
+      var apple = /iPhone|iPad|Macintosh/.test(ua);
+      // On a phone or tablet the QR code can't be scanned from its own screen, so the link comes first there.
+      var handheld = /iPhone|iPad|Android/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+
+      function finish(res) {
+        if (closed) return;
+        closed = true;
+        var tidy = Promise.resolve();
+        if (res === 'ok') rememberSetup(null);
+        else if (factorId && res !== 'again') { // left unfinished: remove it so the next setup starts clean
+          rememberSetup(null);
+          tidy = sb.auth.mfa.unenroll({ factorId: factorId }).catch(function () {});
+        }
+        tidy.then(function () { scr.done(); resolve(res); });
+      }
+
+      function fail(e) {
+        if (sessionGone(e)) return finish('out');
+        if (isErr(e, 'insufficient_aal', /aal2 required/i)) return finish('again'); // an authenticator was set up meanwhile
+        var m = (e && e.message) || '';
+        box.innerHTML = '<button class="ma-alt" type="button" data-act="fresh">Try again</button>';
+        err.textContent = (!e || e.name === 'AuthRetryableFetchError' || /fetch|network/i.test(m)) ? 'No connection. Try again.'
+          : isErr(e, 'mfa_totp_enroll_not_enabled', /enroll is disabled/i) ? 'Authenticator setup is switched off in Supabase.'
+          : (m || 'Could not start the setup.');
+      }
+
+      // Step 2 only: the authenticator was already added before the page reloaded.
+      function resume(id) {
+        factorId = id;
+        box.innerHTML =
+          '<p class="ma-step">Already added ' + esc(ISSUER) + ' to your authenticator?</p>' +
+          '<p class="ma-hint">Enter the 6-digit code it shows now.</p>' +
+          CODE_INPUT +
+          '<button class="ma-btn" type="submit">Turn on</button>' +
+          '<button class="ma-alt" type="button" data-act="fresh" style="margin:14px 0 0">Start again with a new QR code</button>';
+        wireCode(scr, function () { return [factorId]; }, 'Turn on', finish, true);
+      }
+
+      function fresh() {
+        factorId = null; secret = '';
+        rememberSetup(null);
+        err.textContent = '';
+        box.innerHTML = '<p class="ma-hint">Preparing…</p>';
+        dropUnfinished(all).then(function () { all = []; return enroll(); }).then(function (r) {
+          if (closed) return;
+          if (r.error || !r.data || !r.data.totp) return fail(r.error);
+          factorId = r.data.id;
+          secret = r.data.totp.secret || '';
+          rememberSetup(factorId);
+          all = [{ id: factorId, status: 'unverified' }];
+          // Supabase sends the QR code as SVG text behind a data-URL prefix; encode it so every browser draws it.
+          var qr = String(r.data.totp.qr_code || ''), cut = qr.indexOf('<');
+          var img = cut >= 0 ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr.slice(cut)) : '';
+          var uri = r.data.totp.uri || '';
+          var pic = img ? '<img class="ma-qr" alt="QR code to scan with your authenticator app" src="' + esc(img) + '">' : '';
+          var link = /^otpauth:\/\//.test(uri)
+            ? '<a class="ma-alt" data-act="open" href="' + esc(uri) + '">' + (apple ? 'Add to Passwords on this device' : 'Open in the authenticator on this device') + '</a>'
+            : '';
+          box.innerHTML =
+            '<p class="ma-step">1 · Add ' + esc(ISSUER) + ' to your authenticator</p>' +
+            (handheld && link
+              ? link + (pic ? '<p class="ma-hint">Or scan this QR code from another device:</p>' + pic : '') +
+                '<p class="ma-hint">Or enter this setup key by hand:</p>'
+              : pic + link + '<p class="ma-hint">Scan the QR code with your phone, or enter this setup key by hand:</p>') +
+            '<div class="ma-key"><code>' + esc(secret.replace(/(.{4})(?=.)/g, '$1 ')) + '</code>' +
+              '<button class="ma-sm" type="button" data-act="copy">Copy</button></div>' +
+            '<p class="ma-step">2 · Enter the 6-digit code it shows</p>' +
+            CODE_INPUT +
+            '<button class="ma-btn" type="submit">Turn on</button>';
+          wireCode(scr, function () { return [factorId]; }, 'Turn on', finish, false);
+        }).catch(function () { if (!closed) fail(null); });
+      }
+
+      form.onsubmit = function (e) { e.preventDefault(); };
+      scr.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-act]');
+        if (!b) return;
+        var act = b.getAttribute('data-act');
+        if (act === 'skip') return finish('skip');
+        if (act === 'out') return finish('out');
+        if (act === 'fresh') return fresh();
+        if (act === 'copy') {
+          var done = function () { b.textContent = 'Copied'; setTimeout(function () { if (b.isConnected) b.textContent = 'Copy'; }, 2000); };
+          try { navigator.clipboard.writeText(secret).then(done, function () {}); } catch (x) { /* select it by hand */ }
+        }
+      });
+
+      var pending = pendingSetup(all);
+      if (pending) resume(pending); else fresh();
+    });
+  }
+
+  // Makes sure this device has passed the code.
+  // 'ok'      = passed (now or earlier)
+  // 'skip'    = no authenticator set up yet and "Not now" was chosen (offered only while the database does not require the code)
+  // 'offline' = could not check; the app starts and shows its own offline screen
+  // 'out'     = the sign-in is gone or "Sign out" was chosen: back to the sign-in screen
+  function secondStep() {
+    return sb.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) {
+      if (r.data && r.data.currentLevel === 'aal2') return 'ok';
+      return sb.auth.mfa.listFactors().then(function (f) {
+        if (f.error) return sessionGone(f.error) ? 'out' : 'offline';
+        var totp = (f.data && f.data.totp) || [];
+        if (totp.length) return showCode(totp);
+        var all = (f.data && f.data.all) || [];
+        // false here = the session is fine but the database already insists on the code, so the setup can't be skipped.
+        return sb.rpc('meshari_session_active').then(function (a) { return a.data === false; }, function () { return false; })
+          .then(function (required) { return showSetup(all, !required); })
+          .then(function (res) { return res === 'again' ? secondStep() : res; });
+      });
+    }).catch(function () { return 'offline'; });
   }
 
   // ---------- Devices panel ----------
@@ -410,6 +686,24 @@
   }
 
   // ---------- Start ----------
+  // Password (new device) -> authenticator code (once per device) -> device check. Returns the session.
+  function gate() {
+    return sb.auth.getSession().then(function (r) {
+      return (r.data && r.data.session) || showSignIn();
+    }).then(function () {
+      return secondStep();
+    }).then(function (step) {
+      if (step === 'out') return localSignOut().then(gate);
+      api.code = step;
+      return touch().then(function (ok) {
+        if (ok === false) return localSignOut().then(gate); // signed out from another device
+        return sb.auth.getSession().then(function (r) {
+          return (r.data && r.data.session) || gate();
+        });
+      });
+    });
+  }
+
   var started = null;
   function start(options) {
     if (started) return started;
@@ -426,16 +720,7 @@
         }
       });
       api.client = sb;
-      return sb.auth.getSession();
-    }).then(function (r) {
-      var session = r.data && r.data.session;
-      if (!session) return null;
-      return touch().then(function (ok) {
-        if (ok === false) return localSignOut().then(function () { return null; });
-        return session;
-      });
-    }).then(function (session) {
-      return session || showSignIn();
+      return gate();
     }).then(function (session) {
       api.user = session.user;
       watch();
@@ -445,8 +730,9 @@
   }
 
   var api = {
-    version: '1.1.0',
+    version: '1.2.0',
     storageMode: storageMode, // 'shared-cookie' | 'home-screen' | 'local'
+    code: null, // after start(): 'ok' (this device passed the authenticator code) | 'skip' | 'offline'
     start: start,
     openDevices: openDevices,
     signOut: signOut,
