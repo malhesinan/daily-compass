@@ -1,6 +1,6 @@
 /*!
  * meshari-auth.js — shared sign-in and trusted devices for all meshari.app apps
- * v1.2.0 · Dec 2026
+ * v1.2.1 · Dec 2026
  *
  * Rule: a new device asks for email + password and then a 6-digit code from the authenticator
  * app, once. After that it opens without a password or a code until you sign it out (from any
@@ -13,6 +13,9 @@
  * While no authenticator is set up, the one-time setup is shown after sign-in: a QR code, a link
  * that opens the authenticator on the same device, and the setup key. The database decides
  * whether the code is required (public.meshari_session_active()); this file only asks for it.
+ * v1.2.1: a setup screen whose QR code was replaced by a newer one (two screens open) no longer shows
+ * "Factor not found": a code from the newer key is accepted, otherwise a fresh QR code appears with a
+ * plain sentence. A code screen whose authenticator was removed re-checks the account.
  *
  * Use in each app:
  *   <script src="meshari-auth.js"></script>
@@ -194,7 +197,9 @@
     'overflow-wrap:anywhere;padding:8px 10px;border:1px dashed var(--ma-line);border-radius:8px;-webkit-user-select:all;user-select:all}',
     '.ma-code{text-align:center;font-size:24px;font-weight:600;letter-spacing:.3em;font-variant-numeric:tabular-nums;padding-left:calc(14px + .3em)}',
     '.ma-link{display:block;width:100%;font:inherit;font-size:14px;font-weight:600;text-align:center;border:0;background:none;color:var(--ma-muted);cursor:pointer;padding:14px 0 0}',
-    '.ma-link[disabled]{opacity:.6;cursor:default}'
+    '.ma-link[disabled]{opacity:.6;cursor:default}',
+    '.ma-note{font-size:13px;line-height:1.45;margin:0 0 16px;padding:10px 12px;border-radius:10px;border:1px solid var(--ma-line);',
+    'background:color-mix(in srgb,var(--ma-accent) 9%,transparent)}'
   ].join('');
   function ensureStyles() {
     if (document.getElementById('ma-styles')) return;
@@ -310,10 +315,13 @@
     return !!e && (e.code === code || words.test(e.message || ''));
   }
   function wrongCode(e) { return isErr(e, 'mfa_verification_failed', /invalid totp/i); }
+  // The authenticator this code was checked against no longer exists (replaced by a newer setup, or removed).
+  function factorGone(e) { return isErr(e, 'mfa_factor_not_found', /factor not found|challenge id not found/i); }
+  var WRONG = 'That code didn’t match. Enter the newest code.';
   // 'out' = the sign-in is gone; otherwise the sentence to show under the code box.
   function codeProblem(e) {
     if (sessionGone(e)) return 'out';
-    if (wrongCode(e)) return 'That code didn’t match. Enter the newest code.';
+    if (wrongCode(e)) return WRONG;
     if (e && e.status === 429) return 'Too many tries. Wait a minute, then try again.';
     var m = (e && e.message) || '';
     if (!e || e.name === 'AuthRetryableFetchError' || /fetch|network/i.test(m)) return 'No connection. Try again.';
@@ -325,19 +333,26 @@
     '<input class="ma-input ma-code" id="ma-code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" ' +
     'autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="9" placeholder="••••••" aria-label="6-digit code" required>';
 
-  // Checks a code against each authenticator on the account (normally one). 'ok', 'out', or a sentence.
-  function verifyCode(ids, code, i) {
+  // Checks a code against each of the given authenticators in turn (normally one).
+  // 'ok', 'out', 'missing' (none of them exists any more), or the sentence to show.
+  function verifyCode(ids, code, i, live) {
     i = i || 0;
+    if (!ids.length) return Promise.resolve('missing');
     return sb.auth.mfa.challengeAndVerify({ factorId: ids[i], code: code }).then(function (r) {
       if (!r.error) return 'ok';
-      if (wrongCode(r.error) && i + 1 < ids.length) return verifyCode(ids, code, i + 1);
+      if (sessionGone(r.error)) return 'out';
+      var gone = factorGone(r.error);
+      if (!gone) live = true;
+      if ((gone || wrongCode(r.error)) && i + 1 < ids.length) return verifyCode(ids, code, i + 1, live);
+      if (gone) return live ? WRONG : 'missing';
       return codeProblem(r.error);
     }).catch(function () { return codeProblem(null); });
   }
 
-  // Wires a code box + button inside `scr`. `ids` is a function returning the authenticator ids to try.
+  // Wires a code box + button inside `scr`. `check(code)` resolves to 'ok', 'out', 'missing', 'again' or a sentence;
+  // the first four go to `finish`, a sentence is shown under the box.
   // `focus`: put the cursor in the code box straight away (not on the setup screen, where step 1 comes first).
-  function wireCode(scr, ids, label, finish, focus) {
+  function wireCode(scr, check, label, finish, focus) {
     var form = scr.querySelector('form');
     var input = form.querySelector('.ma-code'), btn = form.querySelector('.ma-btn'), err = form.querySelector('.ma-err');
     var busy = false;
@@ -346,8 +361,8 @@
       var code = digits(input.value);
       if (code.length !== 6) { err.textContent = 'Enter the 6-digit code.'; input.focus(); return; }
       busy = true; btn.disabled = true; btn.textContent = 'Checking…'; err.textContent = '';
-      verifyCode(ids(), code).then(function (res) {
-        if (res === 'ok' || res === 'out') return finish(res);
+      check(code).then(function (res) {
+        if (res === 'ok' || res === 'out' || res === 'missing' || res === 'again') return finish(res);
         busy = false; btn.disabled = false; btn.textContent = label;
         err.textContent = res;
         input.value = '';
@@ -378,7 +393,8 @@
         '</form>');
       function finish(res) { scr.done(); resolve(res); }
       scr.querySelector('[data-act="out"]').onclick = function () { finish('out'); };
-      wireCode(scr, function () { return factors.map(function (f) { return f.id; }); }, 'Continue', finish, true);
+      wireCode(scr, function (code) { return verifyCode(factors.map(function (f) { return f.id; }), code); }, 'Continue',
+        function (res) { finish(res === 'missing' ? 'again' : res); }, true); // authenticator removed meanwhile: look again
     });
   }
 
@@ -458,6 +474,36 @@
           : (m || 'Could not start the setup.');
       }
 
+      // Checks the code against this screen's key first. If that isn't it, the code may come from a key made on
+      // another open setup screen of the same account (the newest one replaces the others), so those are tried too.
+      // 'missing' = this screen's key no longer exists and nothing else took the code: show a fresh QR code.
+      function check(code) {
+        return verifyCode(factorId ? [factorId] : [], code).then(function (res) {
+          if (res === 'ok' || res === 'out') return res;
+          return sb.auth.mfa.listFactors().then(function (f) {
+            if (f.error) return sessionGone(f.error) ? 'out' : (res === 'missing' ? codeProblem(null) : res);
+            var now = (f.data && f.data.all) || [];
+            var mine = now.some(function (x) { return x.id === factorId; });
+            var others = now.filter(function (x) { return x.factor_type === 'totp' && x.id !== factorId; })
+              .map(function (x) { return x.id; });
+            var set = ((f.data && f.data.totp) || []).length > 0; // an authenticator was finished on another screen
+            if (!others.length) return mine ? hint(res) : 'missing';
+            return verifyCode(others, code).then(function (r2) {
+              if (r2 === 'ok' || r2 === 'out') return r2;
+              if (set) return 'again';
+              return mine ? hint(res === 'missing' ? r2 : res) : 'missing';
+            });
+          }, function () { return res === 'missing' ? codeProblem(null) : res; });
+        });
+      }
+      function hint(res) {
+        return res === WRONG ? 'That code didn’t match. Check your authenticator has the code from this screen, not an earlier one.' : res;
+      }
+      function done(res) {
+        if (res === 'missing') return fresh(true);
+        finish(res);
+      }
+
       // Step 2 only: the authenticator was already added before the page reloaded.
       function resume(id) {
         factorId = id;
@@ -467,15 +513,22 @@
           CODE_INPUT +
           '<button class="ma-btn" type="submit">Turn on</button>' +
           '<button class="ma-alt" type="button" data-act="fresh" style="margin:14px 0 0">Start again with a new QR code</button>';
-        wireCode(scr, function () { return [factorId]; }, 'Turn on', finish, true);
+        wireCode(scr, check, 'Turn on', done, true);
       }
 
-      function fresh() {
+      // `replaced`: this screen's QR code stopped working because a newer one was made; say so above the new one.
+      function fresh(replaced) {
         factorId = null; secret = '';
         rememberSetup(null);
         err.textContent = '';
         box.innerHTML = '<p class="ma-hint">Preparing…</p>';
-        dropUnfinished(all).then(function () { all = []; return enroll(); }).then(function (r) {
+        var note = replaced === true
+          ? '<p class="ma-note">That QR code was replaced by a newer one, so it stopped working. Here is a new one: add it to your ' +
+            'authenticator in place of the earlier one, then enter its code.</p>'
+          : '';
+        // The half-made setups to clear are read fresh when this screen has been open for a while.
+        (replaced === true ? sb.auth.mfa.listFactors().then(function (f) { all = (f.data && f.data.all) || all; }, function () {}) : Promise.resolve())
+        .then(function () { return dropUnfinished(all); }).then(function () { all = []; return enroll(); }).then(function (r) {
           if (closed) return;
           if (r.error || !r.data || !r.data.totp) return fail(r.error);
           factorId = r.data.id;
@@ -490,7 +543,7 @@
           var link = /^otpauth:\/\//.test(uri)
             ? '<a class="ma-alt" data-act="open" href="' + esc(uri) + '">' + (apple ? 'Add to Passwords on this device' : 'Open in the authenticator on this device') + '</a>'
             : '';
-          box.innerHTML =
+          box.innerHTML = note +
             '<p class="ma-step">1 · Add ' + esc(ISSUER) + ' to your authenticator</p>' +
             (handheld && link
               ? link + (pic ? '<p class="ma-hint">Or scan this QR code from another device:</p>' + pic : '') +
@@ -501,7 +554,7 @@
             '<p class="ma-step">2 · Enter the 6-digit code it shows</p>' +
             CODE_INPUT +
             '<button class="ma-btn" type="submit">Turn on</button>';
-          wireCode(scr, function () { return [factorId]; }, 'Turn on', finish, false);
+          wireCode(scr, check, 'Turn on', done, false);
         }).catch(function () { if (!closed) fail(null); });
       }
 
@@ -535,12 +588,12 @@
       return sb.auth.mfa.listFactors().then(function (f) {
         if (f.error) return sessionGone(f.error) ? 'out' : 'offline';
         var totp = (f.data && f.data.totp) || [];
-        if (totp.length) return showCode(totp);
         var all = (f.data && f.data.all) || [];
         // false here = the session is fine but the database already insists on the code, so the setup can't be skipped.
-        return sb.rpc('meshari_session_active').then(function (a) { return a.data === false; }, function () { return false; })
-          .then(function (required) { return showSetup(all, !required); })
-          .then(function (res) { return res === 'again' ? secondStep() : res; });
+        var screen = totp.length ? showCode(totp)
+          : sb.rpc('meshari_session_active').then(function (a) { return a.data === false; }, function () { return false; })
+              .then(function (required) { return showSetup(all, !required); });
+        return screen.then(function (res) { return res === 'again' ? secondStep() : res; });
       });
     }).catch(function () { return 'offline'; });
   }
@@ -730,7 +783,7 @@
   }
 
   var api = {
-    version: '1.2.0',
+    version: '1.2.1',
     storageMode: storageMode, // 'shared-cookie' | 'home-screen' | 'local'
     code: null, // after start(): 'ok' (this device passed the authenticator code) | 'skip' | 'offline'
     start: start,

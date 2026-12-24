@@ -14,7 +14,7 @@ Royal Blue `#2465F5`, Soft Blue `#9EAFE9`, Cool Gray `#D6DDF0`, Mist `#F5F7FA`, 
   - `compass_records`: kind `items` (tasks, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
   - Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
   - `portfolio_records` (created by the same migration) belongs to the Portfolio app; Compass no longer reads or writes it.
-- Sign-in: `public/meshari-auth.js` (shared module, v1.2.0, unchanged copy). A new device asks for email and password, then a 6-digit authenticator code, once;
+- Sign-in: `public/meshari-auth.js` (shared module, v1.2.1, unchanged copy). A new device asks for email and password, then a 6-digit authenticator code, once;
   after that it opens straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).
