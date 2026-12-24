@@ -1,9 +1,12 @@
 // Daily Compass service worker: makes the app's files load fast and open offline (to the "Try again" screen).
 // - Page (HTML): network first, fall back to the cached copy when offline.
-// - Static files (JS/CSS/icons/Google Fonts/the pinned supabase-js file): cache first (app filenames change on every build).
+// - Static files (JS/CSS/icons/Google Fonts/the Supabase library in vendor/): cache first (app filenames change on every build).
 // - Supabase API calls are not touched. No app data is ever stored here: it lives only in Supabase.
-const CACHE = 'daily-compass-v9';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
+const CACHE = 'daily-compass-v10';
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+// The Supabase library: one of the app's own files, loaded by meshari-auth.js from beside itself (same name there).
+// index.html does not name it, so it is added to the cache here.
+const OWN_LIB = './vendor/supabase-js-2.120.0.js';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -15,6 +18,8 @@ self.addEventListener('install', (event) => {
       .filter((u) => !u.startsWith('http'));
     await cache.put('./', new Response(html, { headers: { 'Content-Type': 'text/html' } }));
     await cache.addAll(assets.map((u) => new Request(u, { cache: 'reload' })));
+    // Kept apart so that a missing file can never stop a new version from installing.
+    await cache.add(new Request(OWN_LIB, { cache: 'reload' })).catch(() => {});
   })());
 });
 

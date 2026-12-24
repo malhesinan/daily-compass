@@ -14,7 +14,8 @@ Royal Blue `#2465F5`, Soft Blue `#9EAFE9`, Cool Gray `#D6DDF0`, Mist `#F5F7FA`, 
   - `compass_records`: kind `items` (tasks, plans, wishes, day plans; `data.type` says which) and `checkins` (id = date)
   - Row level security, owner only, plus "trusted device only" (a signed-out device loses access at once). No access for `anon`.
   - `portfolio_records` (created by the same migration) belongs to the Portfolio app; Compass no longer reads or writes it.
-- Sign-in: `public/meshari-auth.js` (shared module, v1.2.1, unchanged copy). A new device asks for email and password, then a 6-digit authenticator code, once;
+- Sign-in: `public/meshari-auth.js` (shared module, v1.2.2, unchanged copy), which loads the Supabase library from `public/vendor/supabase-js-2.120.0.js` beside it.
+  No code comes from an outside server since 25 Dec 2026 (the library used to be loaded from jsDelivr); where the file came from and how it was checked: `public/vendor/README.md`. A new device asks for email and password, then a 6-digit authenticator code, once;
   after that it opens straight away. One sign-in per device covers every `*.meshari.app` app. **Devices** and **Sign out this device** are at the bottom of every page.
 - If Supabase can't be reached at start, the app shows "Can't reach your data" with **Try again**. If the connection drops while it's open,
   changes wait in memory and are sent when you're back online (keep the app open until it says Synced).
@@ -26,6 +27,7 @@ Royal Blue `#2465F5`, Soft Blue `#9EAFE9`, Cool Gray `#D6DDF0`, Mist `#F5F7FA`, 
 | `src/importData.js` | Import (backup or old task list) and Export backup |
 | `src/styles.css` | Styling, including dark mode |
 | `public/meshari-auth.js` | Shared sign-in, Devices panel, sign out this device |
+| `public/vendor/` | The Supabase library (supabase-js 2.120.0), the unchanged file of its npm package, with its licence and where it came from |
 | `public/sw.js` | Service worker: caches the app's files (never data) |
 | `supabase/migrations/` | Tables and security rules (already applied) |
 

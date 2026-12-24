@@ -1,6 +1,6 @@
 /*!
  * meshari-auth.js — shared sign-in and trusted devices for all meshari.app apps
- * v1.2.1 · Dec 2026
+ * v1.2.2 · Dec 2026
  *
  * Rule: a new device asks for email + password and then a 6-digit code from the authenticator
  * app, once. After that it opens without a password or a code until you sign it out (from any
@@ -16,8 +16,10 @@
  * v1.2.1: a setup screen whose QR code was replaced by a newer one (two screens open) no longer shows
  * "Factor not found": a code from the newer key is accepted, otherwise a fresh QR code appears with a
  * plain sentence. A code screen whose authenticator was removed re-checks the account.
+ * v1.2.2: the Supabase library is this app's own file (vendor/supabase-js-2.120.0.js, beside this
+ * file) and no longer comes from an outside server. Same library version; nothing else changed.
  *
- * Use in each app:
+ * Use in each app (keep the vendor folder beside this file):
  *   <script src="meshari-auth.js"></script>
  *   <script>
  *     MeshariAuth.start({ app: 'Beizat', accent: '#0B6E4F' }).then(({ sb, user }) => {
@@ -32,7 +34,14 @@
   // ---------- Config ----------
   var SUPABASE_URL = 'https://owrcahkigdriklkgvqha.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_NHUfzS_wXv4dL6Qe4OGAYQ_cWsuKjN8';
-  var SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js';
+  // The Supabase library is one of this app's own files, kept beside this one. It is dist/umd/supabase.js
+  // from the npm package @supabase/supabase-js@2.120.0, unchanged (222,811 bytes,
+  // sha256 41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474).
+  var SUPABASE_FILE = 'vendor/supabase-js-2.120.0.js';
+  var SUPABASE_JS = (function () {
+    var self = document.currentScript && document.currentScript.src; // where this file was loaded from
+    try { return new URL(SUPABASE_FILE, self || document.baseURI).href; } catch (e) { return SUPABASE_FILE; }
+  })();
   var STORAGE_KEY = 'meshari-auth';
   var OLD_KEY = 'sb-owrcahkigdriklkgvqha-auth-token'; // supabase-js default key used before v1
   var COOKIE_DOMAIN = 'meshari.app';
@@ -783,7 +792,7 @@
   }
 
   var api = {
-    version: '1.2.1',
+    version: '1.2.2',
     storageMode: storageMode, // 'shared-cookie' | 'home-screen' | 'local'
     code: null, // after start(): 'ok' (this device passed the authenticator code) | 'skip' | 'offline'
     start: start,
