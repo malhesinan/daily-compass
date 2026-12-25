@@ -2,7 +2,7 @@
 // - Page (HTML): network first, fall back to the cached copy when offline.
 // - Static files (JS/CSS/icons/Google Fonts/the Supabase library in vendor/): cache first (app filenames change on every build).
 // - Supabase API calls are not touched. No app data is ever stored here: it lives only in Supabase.
-const CACHE = 'daily-compass-v10';
+const CACHE = 'daily-compass-v11';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 // The Supabase library: one of the app's own files, loaded by meshari-auth.js from beside itself (same name there).
 // index.html does not name it, so it is added to the cache here.
