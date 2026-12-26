@@ -52,12 +52,14 @@ svg{flex:none}
 
 /* Brand (logo + wordmark): loading and sign-in screens, and the side rail on wide screens */
 .brand{display:flex;align-items:center;gap:9px;color:var(--ink);padding:4px 0 2px}
-.brand svg{width:24px;height:auto;fill:currentColor}
-.brand span{font-family:var(--f-display);font-weight:500;font-size:19px;letter-spacing:-.02em}
+.brand .mark{width:28px;height:28px;border-radius:8px}
+.brand .mark svg{width:14px}
+.brand .word{font-family:var(--f-display);font-weight:500;font-size:19px;letter-spacing:-.02em}
 .boot{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
-.boot .brand{flex-direction:column;gap:10px}
-.boot .brand svg{width:56px}
-.boot .brand span{font-size:30px}
+.boot .brand{flex-direction:column;gap:14px}
+.boot .brand .mark{width:72px;height:72px;border-radius:20px}
+.boot .brand .mark svg{width:37px}
+.boot .brand .word{font-size:28px}
 
 /* Page header: one compact bar */
 .head{display:flex;align-items:center;gap:10px;min-height:48px}

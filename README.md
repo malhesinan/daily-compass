@@ -14,7 +14,7 @@ Mobile-first, with a side rail and a detail pane on iPad landscape and laptop; i
 - The morning check-in and Plan ahead were retired. Their saved records (`checkins`, items of type `dayplan`) stay in Supabase and in backups; the app no longer shows them. No database change: every new field lives inside `data`.
 
 Earlier: investments moved to their own app, Portfolio (https://portfolio.meshari.app), in v2.1.0; the Mind tab was removed in v2.2.0 (Mind items are not shown, and Import skips them).
-App icon (v3.0.2): a white Compass arrow on a Royal Blue tile, the same mark as in the app's header (`public/icons/icon.svg`; `icon-maskable.svg` keeps the arrow in the safe middle; PNGs rendered from them; the iPhone icon is `compass-tile-180.png`, a new file name so a phone can't reuse a remembered copy of the old one). A phone keeps the icon it had when the app was added to the Home Screen: remove and add it again to get the new one.
+App icon (v3.0.2): a white Compass arrow on a Royal Blue tile, the same mark as in the app's header (`public/icons/icon.svg`; `icon-maskable.svg` keeps the arrow in the safe middle; PNGs rendered from them; the iPhone icon is `compass-tile-180.png`, a new file name so a phone can't reuse a remembered copy of the old one). A phone keeps the icon it had when the app was added to the Home Screen: remove and add it again to get the new one. Since v3.0.3 the loading screen (the first paint in `index.html` and the same markup while the board is read) and the side rail on wide screens use that tile too, instead of the navy arrow.
 Brand (v2.3.0): Compass arrow logo, colours Midnight Navy `#0B2049`,
 Royal Blue `#2465F5`, Soft Blue `#9EAFE9`, Cool Gray `#D6DDF0`, Mist `#F5F7FA`, fonts Sora (headings, numbers) and Inter (text).
 
