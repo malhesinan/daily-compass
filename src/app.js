@@ -2,7 +2,7 @@
 // One row design, one add/edit sheet and one header for every tab. Storage is unchanged: Supabase only (see "store").
 import { importToDocs, backupJSON } from "./importData.js";
 
-const VERSION="3.0.1";
+const VERSION="3.0.2";
 const PRIO=[["high","High"],["normal","Normal"],["low","Low"]];
 const PRANK={high:1,normal:2,low:3};
 const CATS=["Investment","Personal"];
@@ -35,7 +35,7 @@ const I={
  camera:svg('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.4-2h5.2L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/>'),
  photo:svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 19"/>',1.6)
 };
-// Compass brand: the arrow mark (same drawing as public/icons/icon.svg).
+// Compass brand: the arrow mark (same drawing as public/icons/icon.svg). In the header it is white on a Royal Blue tile, as on the app icon.
 const MARK='<svg viewBox="60 70 592 528" aria-hidden="true"><path fill-rule="evenodd" d="M624.6 84.3 L86.4 304.7 Q66 313 88 314.3 L296 317 C342 318 372 336 385 366 C389 375 392 382 394 390 L436.2 568.5 Q441 590 449.1 569.6 L636.8 96.4 Q645 76 624.6 84.3 Z M520 190 L359 317 C371 324 380 340 384 360 C386 334 392 305 411 284 Z"/></svg>';
 const BRAND='<div class="brand">'+MARK+'<span>Compass</span></div>';
 
