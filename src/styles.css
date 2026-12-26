@@ -177,21 +177,24 @@ svg{flex:none}
 .tile span{font-size:12.5px;color:var(--muted)}
 .tile b{font-family:var(--f-display);font-size:18px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 
-.thumb{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;margin-right:10px;background:var(--track);display:grid;place-items:center;color:var(--check)}
+.thumb{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;margin-right:10px;background:var(--track);border:1px solid var(--line);display:grid;place-items:center;color:var(--check)}
 .thumb svg{width:20px;height:20px}
-.thumb-img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb-img{width:100%;height:100%;object-fit:contain;display:block}
 img.wait,img.gone{visibility:hidden}
 /* The next wish, with its picture */
 .hero .row{border-top:1px solid var(--line)}
-.hero-pic{display:block;width:100%;border:0;padding:0;background:var(--track);aspect-ratio:16/10;max-height:300px;overflow:hidden}
-.hero-img{width:100%;height:100%;object-fit:cover;display:block}
+/* The whole picture always shows: the card takes the picture's shape (square to 16:9, set by the app) and the picture is
+   fitted inside without cutting or enlarging. Without a picture the card is a tinted box that offers to add one. */
+.hero-pic{display:block;width:100%;border:0;padding:0;background:var(--track);aspect-ratio:16/10;max-height:380px;overflow:hidden}
+.hero-pic.has{background:var(--surface)}
+.hero-img{width:100%;height:100%;object-fit:scale-down;display:block}
 .hero-none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:100%;color:var(--muted);font-size:13.5px;font-weight:500}
 .hero-none svg{width:26px;height:26px}
 .hero .row-title{font-weight:600;font-size:15.5px}
 .hero .price{font-size:15.5px}
 /* Picture in the wish sheet */
 .picbox{display:flex;flex-direction:column;gap:8px}
-.pic{width:100%;max-height:230px;object-fit:cover;border-radius:14px;background:var(--track);display:block;min-height:120px}
+.pic{width:100%;max-height:340px;object-fit:scale-down;border-radius:14px;border:1px solid var(--line);background:var(--surface);display:block;min-height:120px}
 .pic-a{display:flex;gap:8px;align-items:center;min-height:36px}
 .pic-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:104px;border:1.5px dashed var(--line-strong);border-radius:14px;color:var(--accent);font-size:14px;font-weight:500;cursor:pointer}
 .pic-add svg{width:26px;height:26px}

@@ -2,7 +2,7 @@
 // One row design, one add/edit sheet and one header for every tab. Storage is unchanged: Supabase only (see "store").
 import { importToDocs, backupJSON } from "./importData.js";
 
-const VERSION="3.0.0";
+const VERSION="3.0.1";
 const PRIO=[["high","High"],["normal","Normal"],["low","Low"]];
 const PRANK={high:1,normal:2,low:3};
 const CATS=["Investment","Personal"];
@@ -190,18 +190,24 @@ const openDated=()=>S.items.filter(x=>SRC[x.type]&&!x.done&&x.due).sort(byDue);
 const BUCKET="compass";
 const thumbOf=p=>p.replace(/\.jpg$/,".t.jpg");
 const pics=new Map(),picBusy=new Set(); // path -> data: picture, or "x" when it could not be read
+// The next-wish card takes the shape of its picture, between square and 16:9, so the whole picture shows (nothing is cut).
+const picShape=new Map(); // path -> width / height, known once the picture has loaded
+const boxShape=r=>Math.min(16/9,Math.max(1,r||1.6)).toFixed(3);
+function fitHero(el){if(!el.classList.contains("hero-img")||!el.naturalWidth)return;
+ const r=el.naturalWidth/el.naturalHeight;picShape.set(el.dataset.pic,r);const box=el.closest(".hero-pic");if(box)box.style.aspectRatio=boxShape(r)}
 const bucket=()=>sb.storage.from(BUCKET);
 const blobToURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
 // An <img> that showPics() fills in after the page is drawn (so big pictures never travel through innerHTML)
 const picTag=(path,cls)=>'<img class="'+cls+' wait" data-pic="'+esc(path)+'" alt="">';
 function showPics(){document.querySelectorAll("img[data-pic]").forEach(el=>{const p=el.dataset.pic,v=pics.get(p);
  if(v==="x"){if(el.classList.contains("thumb-img")){el.parentNode.classList.add("none");el.outerHTML=I.photo}else el.classList.add("gone")} // file missing: an empty tile
- else if(v){if(el.getAttribute("src")!==v)el.src=v;el.classList.remove("wait")}
+ else if(v){if(el.getAttribute("src")!==v){el.addEventListener("load",()=>fitHero(el),{once:true});el.src=v}el.classList.remove("wait");if(el.complete)fitHero(el)}
  else if(!picBusy.has(p)&&sb&&sb.storage){picBusy.add(p);loadPic(p)}})}
 async function loadPic(p){let v="x";
  try{const r=await bucket().download(p);if(!r.error&&r.data)v=await blobToURL(r.data)}catch(e){}
  pics.set(p,v);picBusy.delete(p);showPics()}
-// Shrink a chosen picture on the device: at most 1280 px on its long side, plus a 160 px square for lists. Always JPEG.
+// Shrink a chosen picture on the device: at most 1280 px on its long side, plus a small copy (200 px) for lists.
+// Both keep the picture's own shape: nothing is cut off. Always JPEG.
 const loadImage=url=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("That picture couldn't be read."));i.src=url});
 function draw(img,w,h,sx,sy,sw,sh){const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
  x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(img,sx,sy,sw,sh,0,0,w,h);return c}
@@ -210,9 +216,9 @@ async function makePic(file){
  if(!file||!/^image\//.test(file.type||""))throw new Error("That file is not a picture.");
  const img=await loadImage(await blobToURL(file)),W=img.naturalWidth,H=img.naturalHeight;
  if(!W||!H)throw new Error("That picture couldn't be read.");
- const k=Math.min(1,1280/Math.max(W,H)),s=Math.min(W,H);
- const fb=await jpeg(draw(img,Math.max(1,Math.round(W*k)),Math.max(1,Math.round(H*k)),0,0,W,H),.82);
- const tb=await jpeg(draw(img,160,160,(W-s)/2,(H-s)/2,s,s),.8);
+ const k=Math.min(1,1280/Math.max(W,H)),t=Math.min(1,200/Math.max(W,H)),px=x=>Math.max(1,Math.round(x));
+ const fb=await jpeg(draw(img,px(W*k),px(H*k),0,0,W,H),.82);
+ const tb=await jpeg(draw(img,px(W*t),px(H*t),0,0,W,H),.8);
  return{full:await fb.arrayBuffer(),thumb:await tb.arrayBuffer(),url:await blobToURL(fb),turl:await blobToURL(tb)}}
 async function uploadPic(id,pic){
  const path=userId+"/wishes/"+String(id).replace(/[^A-Za-z0-9_-]/g,"")+"-"+Date.now().toString(36)+".jpg";
@@ -366,7 +372,7 @@ function vWishes(){
  // The next wish (earliest target date; with no dates, the top priority) leads the page with its picture
  const hero=dated[0]||some[0];
  if(hero){(hero.due?dated:some).shift();
-  h+='<div class="group hero"><button class="hero-pic" data-act="open" data-id="'+hero.id+'" aria-label="Open '+esc(hero.title)+'">'+
+  h+='<div class="group hero"><button class="hero-pic'+(hero.pic?" has":"")+'" data-act="open" data-id="'+hero.id+'" aria-label="Open '+esc(hero.title)+'"'+(hero.pic?' style="aspect-ratio:'+boxShape(picShape.get(hero.pic))+'"':"")+'>'+
    (hero.pic?picTag(hero.pic,"hero-img"):'<span class="hero-none">'+I.camera+'<span>Add a picture</span></span>')+'</button>'+row(hero,{price:true,hero:true})+'</div>'}
  if(open.length)h+='<div class="tiles"><div class="tile"><span>Total priced</span><b>KD '+kd(sum(open))+'</b></div><div class="tile"><span>Due in 30 days</span><b>KD '+kd(sum(soon))+'</b></div></div>';
  else h+=empty("Nothing on the list yet.");
