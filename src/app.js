@@ -2,7 +2,7 @@
 // One row design, one add/edit sheet and one header for every tab. Storage is unchanged: Supabase only (see "store").
 import { importToDocs, backupJSON } from "./importData.js";
 
-const VERSION="3.0.3";
+const VERSION="3.1.0";
 const PRIO=[["high","High"],["normal","Normal"],["low","Low"]];
 const PRANK={high:1,normal:2,low:3};
 const CATS=["Investment","Personal"];
@@ -33,6 +33,7 @@ const I={
  done:svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7 5.3-5.6"/>'),
  bag:svg('<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>'),
  camera:svg('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.4-2h5.2L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/>'),
+ crop:svg('<path d="M7 2.5V17h14.5M2.5 7H17v14.5"/>'),
  photo:svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.5-4.5 3.5 3.5 2.5-2.5L20 19"/>',1.6)
 };
 // Compass brand: the arrow mark (same drawing as public/icons/icon.svg). In the header it is white on a Royal Blue tile, as on the app icon.
@@ -184,12 +185,18 @@ const openDated=()=>S.items.filter(x=>SRC[x.type]&&!x.done&&x.due).sort(byDue);
 
 /* ---------- wish pictures ---------- */
 // A wish can carry one picture. The file lives in the private Supabase Storage bucket "compass" as
-// <user id>/wishes/<item id>-<time>.jpg, with a small copy ending .t.jpg for lists; the item keeps only the path
-// (data.pic). The same rules as the data apply: owner only, trusted device only. Nothing is kept in this browser:
+// <user id>/wishes/<item id>-<time>.jpg, with a small square copy for the list rows; the item keeps the path (data.pic)
+// and how the list copy was cropped (data.crop, see "crop" below). The same rules as the data apply: owner only, trusted device only. Nothing is kept in this browser:
 // pictures are read with the signed-in session when they are needed and shown as data: pictures, so the page's
 // Content-Security-Policy needs no new address.
 const BUCKET="compass";
-const thumbOf=p=>p.replace(/\.jpg$/,".t.jpg");
+// data.crop is "zoom,centre x,centre y,key". The list copy is <picture>.<key>.jpg: "t" for the first crop, a time after a
+// later one (a new name each time, so another device never keeps showing the old crop). A picture added before v3.1.0 has
+// no crop: its row shows the full picture, filled into the tile.
+const extPic=(p,k)=>p.replace(/\.jpg$/,"."+k+".jpg");
+const cropKey=c=>(String(c||"").split(",")[3]||"").replace(/[^a-z0-9]/g,"");
+const thumbOf=(p,c)=>cropKey(c)?extPic(p,cropKey(c)):p;
+const filesOf=x=>x&&x.pic?[...new Set([x.pic,extPic(x.pic,"t"),thumbOf(x.pic,x.crop)])]:[];
 const pics=new Map(),picBusy=new Set(); // path -> data: picture, or "x" when it could not be read
 // The next-wish card takes the shape of its picture, between square and 16:9, so the whole picture shows (nothing is cut).
 const picShape=new Map(); // path -> width / height, known once the picture has loaded
@@ -199,50 +206,96 @@ function fitHero(el){if(!el.classList.contains("hero-img")||!el.naturalWidth)ret
 const bucket=()=>sb.storage.from(BUCKET);
 const blobToURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
 // An <img> that showPics() fills in after the page is drawn (so big pictures never travel through innerHTML)
-const picTag=(path,cls)=>'<img class="'+cls+' wait" data-pic="'+esc(path)+'" alt="">';
-function showPics(){document.querySelectorAll("img[data-pic]").forEach(el=>{const p=el.dataset.pic,v=pics.get(p);
+// `full`: shown instead when the list copy can't be read
+const picTag=(path,cls,full)=>'<img class="'+cls+' wait" data-pic="'+esc(path)+'"'+(full&&full!==path?' data-full="'+esc(full)+'"':"")+' alt="">';
+function showPics(){document.querySelectorAll("img[data-pic]").forEach(el=>{
+ if(pics.get(el.dataset.pic)==="x"&&el.dataset.full){el.dataset.pic=el.dataset.full;delete el.dataset.full}
+ const p=el.dataset.pic,v=pics.get(p);
  if(v==="x"){if(el.classList.contains("thumb-img")){el.parentNode.classList.add("none");el.outerHTML=I.photo}else el.classList.add("gone")} // file missing: an empty tile
  else if(v){if(el.getAttribute("src")!==v){el.addEventListener("load",()=>fitHero(el),{once:true});el.src=v}el.classList.remove("wait");if(el.complete)fitHero(el)}
  else if(!picBusy.has(p)&&sb&&sb.storage){picBusy.add(p);loadPic(p)}})}
 async function loadPic(p){let v="x";
  try{const r=await bucket().download(p);if(!r.error&&r.data)v=await blobToURL(r.data)}catch(e){}
  pics.set(p,v);picBusy.delete(p);showPics()}
-// Shrink a chosen picture on the device: at most 1280 px on its long side, plus a small copy (200 px) for lists.
-// Both keep the picture's own shape: nothing is cut off. Always JPEG.
+// Shrink a chosen picture on the device: at most 1280 px on its long side, in its own shape (nothing is cut off). Always
+// JPEG. The list copy is made from it by the crop step.
 const loadImage=url=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("That picture couldn't be read."));i.src=url});
-function draw(img,w,h,sx,sy,sw,sh){const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
- x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(img,sx,sy,sw,sh,0,0,w,h);return c}
+function draw(img,w,h,dx,dy,dw,dh){const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
+ x.imageSmoothingQuality="high";x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(img,dx,dy,dw,dh);return c}
 const jpeg=(c,q)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("That picture couldn't be read.")),"image/jpeg",q));
 async function makePic(file){
  if(!file||!/^image\//.test(file.type||""))throw new Error("That file is not a picture.");
  const img=await loadImage(await blobToURL(file)),W=img.naturalWidth,H=img.naturalHeight;
  if(!W||!H)throw new Error("That picture couldn't be read.");
- const k=Math.min(1,1280/Math.max(W,H)),t=Math.min(1,200/Math.max(W,H)),px=x=>Math.max(1,Math.round(x));
- const fb=await jpeg(draw(img,px(W*k),px(H*k),0,0,W,H),.82);
- const tb=await jpeg(draw(img,px(W*t),px(H*t),0,0,W,H),.8);
- return{full:await fb.arrayBuffer(),thumb:await tb.arrayBuffer(),url:await blobToURL(fb),turl:await blobToURL(tb)}}
+ const k=Math.min(1,1280/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+ const b=await jpeg(draw(img,w,h,0,0,w,h),.82);
+ return{full:await b.arrayBuffer(),url:await blobToURL(b)}}
+async function upload(path,body){const r=await bucket().upload(path,body,{contentType:"image/jpeg",cacheControl:"31536000",upsert:false});if(r.error)throw r.error}
 async function uploadPic(id,pic){
- const path=userId+"/wishes/"+String(id).replace(/[^A-Za-z0-9_-]/g,"")+"-"+Date.now().toString(36)+".jpg";
- const o={contentType:"image/jpeg",cacheControl:"31536000",upsert:false};
- for(const[p,body]of[[path,pic.full],[thumbOf(path),pic.thumb]]){const r=await bucket().upload(p,body,o);if(r.error)throw r.error}
- pics.set(path,pic.url);pics.set(thumbOf(path),pic.turl);return path}
-// Remove pictures no item points to any more (after a replace, or once an Undo can no longer bring them back)
-function dropPics(paths){const all=paths.filter(Boolean).flatMap(p=>[p,thumbOf(p)]);if(!all.length||!sb||!sb.storage)return;
+ const path=userId+"/wishes/"+String(id).replace(/[^A-Za-z0-9_-]/g,"")+"-"+Date.now().toString(36)+".jpg",t=thumbOf(path,pic.crop);
+ await upload(path,pic.full);
+ try{await upload(t,pic.thumb)}catch(e){dropPics([path]);throw e}
+ pics.set(path,pic.url);pics.set(t,pic.turl);return path}
+// Remove picture files no item points to any more (after a replace or a new crop, or once an Undo can no longer bring them back)
+function dropPics(files){const all=files.filter(Boolean);if(!all.length||!sb||!sb.storage)return;
  all.forEach(p=>pics.delete(p));try{bucket().remove(all).then(()=>{},()=>{})}catch(e){}}
-// A picture was chosen (camera, photo library, file or paste) for the wish open in the sheet
-async function pickedPic(file){const sh=S.sheet;if(!sh||sh.kind!=="item"||sh.type!=="wishes"||!file||sh.busy)return;
- let pic;try{pic=await makePic(file)}catch(e){toast(e.message||"That picture couldn't be read.");return}
+
+/* ---------- crop: the square list copy of a wish picture ---------- */
+// zoom 1 = the picture's short side fills the frame; below 1 it shrinks until the whole picture fits (white around it).
+// cx, cy = the point of the picture (0 to 1) in the middle of the frame. The full picture is never changed by a crop.
+const TILE=300,ZMAX=4;
+const minZoom=c=>Math.min(c.W,c.H)/Math.max(c.W,c.H);
+const cropSize=(c,f)=>[f*c.z*c.W/Math.min(c.W,c.H),f*c.z*c.H/Math.min(c.W,c.H)];
+function fixCrop(c){c.z=Math.min(ZMAX,Math.max(minZoom(c),c.z||1));const[w,h]=cropSize(c,1);
+ const fit=(v,n)=>n<=1.0001?.5:Math.min(1-.5/n,Math.max(.5/n,v));c.cx=fit(c.cx,w);c.cy=fit(c.cy,h);return c}
+// Move by dx,dy and zoom by k around the point mx,my, all in screen px from the middle of a frame of f px
+function moveCrop(c,f,dx,dy,k=1,mx=0,my=0){const z=Math.min(ZMAX,Math.max(minZoom(c),c.z*k)),q=z/c.z,[w,h]=cropSize(c,f);
+ const ox=mx-(mx-(.5-c.cx)*w)*q+dx,oy=my-(my-(.5-c.cy)*h)*q+dy;c.z=z;c.cx=.5-ox/(w*q);c.cy=.5-oy/(h*q);fixCrop(c);drawCrop()}
+const cropText=(c,key)=>[c.z,c.cx,c.cy].map(n=>+n.toFixed(4)).join(",")+","+key;
+const frameSize=()=>Math.round(Math.max(170,Math.min(300,innerWidth-70,innerHeight*.36)));
+async function makeTile(c){const[w,h]=cropSize(c,TILE),b=await jpeg(draw(c.img,TILE,TILE,TILE/2-c.cx*w,TILE/2-c.cy*h,w,h),.85);
+ return{thumb:await b.arrayBuffer(),turl:await blobToURL(b)}}
+// Open the crop step in the sheet. `add` = a newly chosen picture ({full,url}); without it, the wish's present picture.
+async function openCrop(sh,url,add,text){const img=await loadImage(url);if(S.sheet!==sh)return;
+ const[z,cx,cy]=text?String(text).split(",").map(Number):[1,.5,.5];
+ collect();sh.crop=fixCrop({img,url,add:add||null,W:img.naturalWidth,H:img.naturalHeight,z:z||1,cx:isFinite(cx)?cx:.5,cy:isFinite(cy)?cy:.5});renderSheet()}
+function sheetCrop(sh){const c=sh.crop,f=frameSize(),v=sh.v,min=minZoom(c);
+ return'<div class="sheet-h crop-h"><h2>Crop for the list</h2></div><div class="sheet-b crop-b"><p class="hint">Drag to move, pinch or slide to zoom</p>'+
+  '<div class="crop-stage" id="crop-stage" tabindex="0" role="group" aria-label="Picture. Arrow keys move it." style="height:'+(f+40)+'px"><img class="crop-img" src="'+c.url+'" alt="" draggable="false"><i class="crop-frame" style="width:'+f+'px;height:'+f+'px"></i></div>'+
+  '<div class="crop-z"><label for="crop-zoom">Zoom</label><input type="range" id="crop-zoom" min="0" max="100" step="0.5"></div>'+
+  (min<.97?'<div class="crop-q"><button type="button" class="btn ghost" data-act="cropFill">Fill the frame</button><button type="button" class="btn ghost" data-act="cropWhole">Whole picture</button></div>':"")+
+  '<div class="field"><label>How it looks in the list</label><div class="group"><div class="row wish"><div class="row-in"><span class="thumb"><img class="crop-tile" src="'+c.url+'" alt=""></span><span class="row-main"><span class="row-title">'+esc(v.title.trim()||"New wish")+'</span>'+
+   (v.due?'<span class="row-sub">'+fmt(v.due)+'</span>':"")+(v.price?'<span class="price">KD '+kd(v.price)+'</span>':"")+'</span></div></div></div></div>'+
+  '</div><div class="sheet-f"><button class="btn ghost" data-act="cropCancel">Cancel</button><button class="btn grow1" data-act="cropUse">'+(c.add?"Use picture":"Save crop")+'</button></div>'}
+// The zoom slider runs evenly by ratio, so each step feels the same
+const zoomOf=(c,s)=>minZoom(c)*Math.pow(ZMAX/minZoom(c),s/100),sliderOf=c=>100*Math.log(c.z/minZoom(c))/Math.log(ZMAX/minZoom(c));
+function drawCrop(){const c=S.sheet&&S.sheet.crop,st=$("crop-stage");if(!c||!st)return;
+ const put_=(el,f,bw,bh)=>{const[w,h]=cropSize(c,f);el.style.cssText="width:"+w+"px;height:"+h+"px;left:"+(bw/2-c.cx*w)+"px;top:"+(bh/2-c.cy*h)+"px"};
+ put_(st.querySelector(".crop-img"),st.querySelector(".crop-frame").offsetWidth,st.clientWidth,st.clientHeight);
+ const t=document.querySelector(".crop-tile"),b=t.parentNode;put_(t,b.clientWidth,b.clientWidth,b.clientHeight);
+ const r=$("crop-zoom");if(document.activeElement!==r||Math.abs(r.value-sliderOf(c))>.6)r.value=sliderOf(c)}
+// Use picture / Save crop
+async function useCrop(){const sh=S.sheet,c=sh&&sh.crop;if(!c||sh.busy)return;sh.busy=true;
+ let tile;try{tile=await makeTile(c)}catch(e){sh.busy=false;toast(e.message);return}
  if(S.sheet!==sh)return;
- collect();sh.pend=pic;
- if(sh.mode==="add"){renderSheet();return} // saved together with the new wish, on Add
- const it=item(sh.id);if(!it){sh.pend=null;return}
- const old=it.pic||"";sh.busy=true;renderSheet();
- try{const path=await uploadPic(sh.id,pic);
-  if(S.sheet===sh){collect();sh.pend=null;sh.busy=false;sh.v.pic=path;renderSheet();saveSheet()}
-  else if(item(sh.id))patch(sh.id,{pic:path});else{dropPics([path]);return}
-  if(old&&old!==path)dropPics([old])
+ sh.crop=null;
+ if(sh.mode==="add"){sh.busy=false;sh.pend={...(c.add||sh.pend),...tile,crop:cropText(c,"t")};renderSheet();return} // saved together with the new wish, on Add
+ const it=item(sh.id);if(!it){sh.busy=false;return}
+ const old={pic:it.pic||"",crop:it.crop||""},ch={};
+ if(c.add)sh.pend={...c.add,...tile,crop:cropText(c,"t")};
+ renderSheet();
+ try{
+  if(c.add){ch.pic=await uploadPic(sh.id,sh.pend);ch.crop=sh.pend.crop}
+  else{ch.pic=old.pic;ch.crop=cropText(c,Date.now().toString(36));const t=thumbOf(ch.pic,ch.crop);await upload(t,tile.thumb);pics.set(t,tile.turl)}
+  const keep=filesOf(ch);
+  if(S.sheet===sh){collect();sh.pend=null;sh.busy=false;Object.assign(sh.v,ch);renderSheet();saveSheet()}
+  else if(item(sh.id))patch(sh.id,ch);else{dropPics(keep);return}
+  dropPics(filesOf(old).filter(p=>p!==ch.pic&&p!==thumbOf(ch.pic,ch.crop)))
  }catch(e){if(S.sheet===sh){collect();sh.pend=null;sh.busy=false;renderSheet()}
-  toast("Couldn't save the picture. Check your connection and try again.")}}
+  toast(c.add?"Couldn't save the picture. Check your connection and try again.":"Couldn't save the crop. Check your connection and try again.")}}
+// A picture was chosen (camera, photo library, file or paste) for the wish open in the sheet: crop it for the list first
+async function pickedPic(file){const sh=S.sheet;if(!sh||sh.kind!=="item"||sh.type!=="wishes"||!file||sh.busy||sh.crop)return;
+ try{const pic=await makePic(file);if(S.sheet===sh&&!sh.crop&&!sh.busy)await openCrop(sh,pic.url,pic)}catch(e){toast(e.message||"That picture couldn't be read.")}}
 
 /* ---------- rows ---------- */
 function checkBtn(it){const done=!!it.done,w=it.type==="wishes";
@@ -260,16 +313,18 @@ function row(it,o={}){
  if(o.star&&it.due&&!done){const[d,late]=dueText(it.due);sub.push(late?'<span class="late">'+d+'</span>':d)}
  if(it.note&&t!=="plans")sub.push("has a note");
  if(done&&it.doneAt)sub.push((t==="wishes"?"bought ":"done ")+fmt(key(new Date(it.doneAt))));
- let right="";
+ let right="",below="";
+ const big=t==="wishes"&&o.price&&!o.hero; // a Wishes list row: large picture, price under the date
  if(t==="wishes"&&o.price){
   const u=safeUrl(it.link);
   if(u)right+='<a class="ib sm" href="'+esc(u)+'" target="_blank" rel="noopener" aria-label="Open link">'+I.link+'</a>';
-  right+=it.price?'<span class="price">'+(o.hero?"KD ":"")+kd(it.price)+'</span>':done?"":'<button class="addprice" data-act="open" data-id="'+it.id+'">Add price</button>'}
+  if(big)below=it.price?'<span class="price">KD '+kd(it.price)+'</span>':done?"":'<span class="addprice">Add price</span>';
+  else right+=it.price?'<span class="price">KD '+kd(it.price)+'</span>':done?"":'<button class="addprice" data-act="open" data-id="'+it.id+'">Add price</button>'}
  else if(it.due&&!done&&!o.star){const[d,late]=dueText(it.due);right='<span class="due'+(late?" late":"")+'">'+d+'</span>'}
  if(o.star&&t==="tasks"&&!done)right+='<button class="star'+(it.star?" on":"")+'" data-act="star" data-id="'+it.id+'" aria-pressed="'+!!it.star+'" aria-label="'+(it.star?"Remove from Focus":"Add to Focus")+'">'+I.star+'</button>';
- return'<div class="row'+(done?" done":"")+(S.sheet&&S.sheet.id===it.id?" sel":"")+'" data-row="'+it.id+'"><div class="row-in">'+checkBtn(it)+
-  (t==="wishes"&&o.price&&!o.hero?'<span class="thumb'+(it.pic?"":" none")+'">'+(it.pic?picTag(thumbOf(it.pic),"thumb-img"):I.photo)+'</span>':"")+
-  '<button class="row-main" data-act="open" data-id="'+it.id+'"><span class="row-title">'+esc(it.title)+'</span>'+(sub.length?'<span class="row-sub">'+sub.join(" · ")+'</span>':"")+'</button>'+right+'</div></div>'}
+ return'<div class="row'+(big?" wish":"")+(done?" done":"")+(S.sheet&&S.sheet.id===it.id?" sel":"")+'" data-row="'+it.id+'"><div class="row-in">'+checkBtn(it)+
+  (big?'<button class="thumb'+(it.pic?"":done?" none":" add")+'" data-act="open" data-id="'+it.id+'" aria-label="'+(it.pic||done?"Open ":"Add a picture to ")+esc(it.title)+'">'+(it.pic?picTag(thumbOf(it.pic,it.crop),"thumb-img",it.pic):done?I.photo:I.camera+'<span>Add</span>')+'</button>':"")+
+  '<button class="row-main" data-act="open" data-id="'+it.id+'"><span class="row-title">'+esc(it.title)+'</span>'+(sub.length?'<span class="row-sub">'+sub.join(" · ")+'</span>':"")+below+'</button>'+right+'</div></div>'}
 const group=(L,o)=>'<div class="group">'+L.map(x=>row(x,o)).join("")+'</div>';
 const secH=(title,right,cls)=>'<div class="sec-h"><h2'+(cls?' class="'+cls+'"':"")+'>'+title+'</h2>'+(right!=null?'<span class="count">'+right+'</span>':"")+'</div>';
 const empty=t=>'<div class="empty">'+t+'</div>';
@@ -440,7 +495,7 @@ function sheetItem(sh){
   // Paste button: reads a picture copied from a website or another app (the phone asks to allow the paste)
   const paste=navigator.clipboard&&navigator.clipboard.read?'<button type="button" class="btn ghost sm" data-act="picPaste">Paste</button>':"";
   h+='<div class="picbox">'+(has?(sh.pend?'<img class="pic" src="'+sh.pend.url+'" alt="">':picTag(v.pic,"pic"))+
-    '<div class="pic-a">'+(sh.busy?'<span class="hint" role="status">Saving picture…</span>':'<label class="btn ghost sm" for="f-pic">Replace</label>'+paste+'<button type="button" class="btn ghost sm" data-act="picRemove">Remove</button>')+'</div>'
+    '<div class="pic-a">'+(sh.busy?'<span class="hint" role="status">Saving picture…</span>':'<button type="button" class="btn soft sm" data-act="picCrop">'+I.crop+'Crop</button><label class="btn ghost sm" for="f-pic">Replace</label>'+paste+'<button type="button" class="btn ghost sm" data-act="picRemove">Remove</button>')+'</div><p class="hint">Crop changes the list picture only. The full picture is kept.</p>'
    :'<label class="pic-add" for="f-pic">'+I.camera+'<span>Add a picture</span></label>'+(paste?'<div class="pic-a">'+paste.replace(">Paste<",">Paste a copied picture<")+'</div>':""))+
    '<input type="file" class="sr" id="f-pic" accept="image/*" data-change="pic"'+(sh.busy?" disabled":"")+'></div>'}
  h+='<div class="field"><label for="f-title">Title</label><input type="text" id="f-title" autocomplete="off" enterkeyhint="'+(edit?"done":"send")+'" placeholder="'+({tasks:"What needs doing?",plans:"e.g. Classic Porsche import",wishes:"e.g. Outdoor jacket"})[t]+'" value="'+esc(v.title)+'"></div>';
@@ -474,8 +529,8 @@ function renderSheet(){
  if(!sh){el.className="sheet-wrap";el.innerHTML='<div class="pane-empty">'+MARK+'<p>Select a task, plan or wish to see it here.</p></div>';return}
  const a=document.activeElement,fid=a&&el.contains(a)&&a.id;let caret=null;try{if(fid)caret=[a.selectionStart,a.selectionEnd]}catch(e){}
  el.className="sheet-wrap on";
- el.innerHTML='<div class="scrim" data-act="sheetClose"></div><div class="sheet" role="dialog" aria-modal="'+!isWide()+'" aria-label="'+(sh.kind==="settings"?"Settings":"Item")+'">'+(sh.kind==="settings"?sheetSettings():sheetItem(sh))+'</div>';
- el.querySelectorAll("textarea.grow").forEach(grow);showPics();
+ el.innerHTML='<div class="scrim" data-act="'+(sh.crop?"cropCancel":"sheetClose")+'"></div><div class="sheet" role="dialog" aria-modal="'+!isWide()+'" aria-label="'+(sh.kind==="settings"?"Settings":"Item")+'">'+(sh.kind==="settings"?sheetSettings():sh.crop?sheetCrop(sh):sheetItem(sh))+'</div>';
+ el.querySelectorAll("textarea.grow").forEach(grow);showPics();drawCrop();
  if(fid){const f=$(fid);if(f&&!f.disabled){f.focus();try{if(caret&&caret[0]!=null)f.setSelectionRange(caret[0],caret[1])}catch(e){}}}} // redrawing the sheet keeps the cursor
 // Read the sheet's boxes into its working copy
 function collect(){const sh=S.sheet;if(!sh||sh.kind!=="item")return;
@@ -492,15 +547,15 @@ function saveSheet(){const sh=S.sheet;clearTimeout(S.saveT);S.saveT=null;if(!sh|
  for(const k of["note","prio","due"])if(!same(v[k],o[k]))ch[k]=v[k]||"";
  if(t==="tasks"){if(!same(v.cat,o.cat))ch.cat=v.cat;if(!same(v.star,o.star))ch.star=!!v.star&&!it.done;
   if(!same(v.planId,o.planId))ch.planId=v.planId&&item(v.planId)?v.planId:null}
- if(t==="wishes")for(const k of["price","link","pic"])if(!same(v[k],o[k]))ch[k]=v[k];
+ if(t==="wishes")for(const k of["price","link","pic","crop"])if(!same(v[k],o[k]))ch[k]=v[k];
  sh.o={...v};
  if(Object.keys(ch).some(k=>!same(ch[k],it[k])))patch(sh.id,ch)}
 const saveSoon=()=>{clearTimeout(S.saveT);S.saveT=setTimeout(saveSheet,700)};
 function flushSheet(){if(S.saveT)saveSheet()}
 function openSheet(sh){flushSheet();S.sheet=sh;S.fresh=false;renderSheet();render()}
 function closeSheet(){if(!S.sheet)return;saveSheet();S.sheet=null;renderSheet();render()}
-const blankV=(type,o={})=>({title:"",cat:o.cat||"Personal",planId:o.planId||null,prio:"normal",due:"",price:"",link:"",note:"",star:false,pic:""});
-const itemV=it=>({title:it.title||"",cat:catOf(it),planId:it.planId||null,prio:PRANK[it.prio]?it.prio:"normal",due:it.due||"",price:it.price??"",link:it.link||"",note:it.note||"",star:!!it.star,pic:it.pic||""});
+const blankV=(type,o={})=>({title:"",cat:o.cat||"Personal",planId:o.planId||null,prio:"normal",due:"",price:"",link:"",note:"",star:false,pic:"",crop:""});
+const itemV=it=>({title:it.title||"",cat:catOf(it),planId:it.planId||null,prio:PRANK[it.prio]?it.prio:"normal",due:it.due||"",price:it.price??"",link:it.link||"",note:it.note||"",star:!!it.star,pic:it.pic||"",crop:it.crop||""});
 // Details box grows with the text instead of scrolling inside it
 function grow(el){el.style.height="auto";el.style.height=Math.max(el.scrollHeight+2,88)+"px"}
 
@@ -560,9 +615,17 @@ async function act(a,d){
   }catch(e){toast("Couldn't read the clipboard. Copy the picture again, then tap Paste.")}break}
  case"picRemove":{const sh=S.sheet;if(!sh||sh.kind!=="item"||sh.busy)return;collect();
   if(sh.mode==="add"){sh.pend=null;renderSheet();return}
-  saveSheet();const it=item(sh.id),old=sh.v.pic,id=sh.id;if(!it||!old)return;
-  sh.v.pic="";renderSheet();saveSheet();
-  toast("Picture removed",()=>{if(!item(id))return;patch(id,{pic:old});if(S.sheet&&S.sheet.id===id){collect();S.sheet.v.pic=S.sheet.o.pic=old;renderSheet()}},()=>{const x=item(id);if(!x||x.pic!==old)dropPics([old])});break}
+  saveSheet();const it=item(sh.id),id=sh.id,old={pic:sh.v.pic,crop:sh.v.crop};if(!it||!old.pic)return;
+  sh.v.pic=sh.v.crop="";renderSheet();saveSheet();
+  toast("Picture removed",()=>{if(!item(id))return;patch(id,old);if(S.sheet&&S.sheet.id===id){collect();Object.assign(S.sheet.v,old);Object.assign(S.sheet.o,old);renderSheet()}},()=>{const x=item(id);if(!x||x.pic!==old.pic)dropPics(filesOf(old))});break}
+ case"picCrop":{const sh=S.sheet;if(!sh||sh.kind!=="item"||sh.busy||sh.crop)return;
+  if(sh.pend){await openCrop(sh,sh.pend.url,null,sh.pend.crop);break}
+  const p=sh.v.pic;if(!p)return;if(!pics.has(p))await loadPic(p);
+  const u=pics.get(p);if(!u||u==="x"){pics.delete(p);toast("Couldn't load the picture. Check your connection and try again.");return}
+  try{await openCrop(sh,u,null,sh.v.crop)}catch(e){toast(e.message)}break}
+ case"cropCancel":{const sh=S.sheet;if(!sh||!sh.crop||sh.busy)return;sh.crop=null;renderSheet();break}
+ case"cropFill":case"cropWhole":{const c=S.sheet&&S.sheet.crop;if(!c)return;c.z=a==="cropFill"?1:minZoom(c);c.cx=c.cy=.5;fixCrop(c);drawCrop();break}
+ case"cropUse":await useCrop();break
  case"sheetAdd":{const sh=S.sheet;if(!sh||sh.mode!=="add")return;collect();const v=sh.v,t=sh.type,title=v.title.trim();
   if(!title){const el=$("f-title");if(el)el.focus();return}
   const n={type:t,title,createdAt:Date.now(),done:false,prio:v.prio,due:v.due||"",note:v.note||""};
@@ -571,12 +634,12 @@ async function act(a,d){
   if(n.planId)S.openPlan=n.planId;
   const id=uid(),pend=t==="wishes"?sh.pend:null;
   S.sheet=null;renderSheet();await put("items",id,n);toast("Added");
-  if(pend){try{const path=await uploadPic(id,pend);if(item(id))patch(id,{pic:path});else dropPics([path])}
+  if(pend){try{const path=await uploadPic(id,pend);if(item(id))patch(id,{pic:path,crop:pend.crop});else dropPics(filesOf({pic:path,crop:pend.crop}))}
    catch(e){toast("Added, but the picture couldn't be saved. Open the wish and add it again.")}}
   break}
  case"sheetToggle":{const sh=S.sheet;if(!sh||!sh.id)return;saveSheet();const id=sh.id;S.sheet=null;renderSheet();toggleDone(id);break}
  case"sheetDel":{const sh=S.sheet;if(!sh||!sh.id)return;clearTimeout(S.saveT);S.saveT=null;const it=item(sh.id);S.sheet=null;renderSheet();if(!it){render();return}
-  const prev=[{...it}];await del("items",it.id);toast("Deleted",restore(prev),it.pic?()=>dropPics([it.pic]):null);break}
+  const prev=[{...it}];await del("items",it.id);toast("Deleted",restore(prev),it.pic?()=>dropPics(filesOf(it)):null);break}
  case"toggle":{if(S.sheet&&S.sheet.id===d.id){saveSheet();S.sheet=null;renderSheet()}toggleDone(d.id);break}
  case"star":{const it=item(d.id);if(!it)return;
   if(!setStar(d.id,!it.star)){S.nextFull=true;render();clearTimeout(S.nextTimer);S.nextTimer=setTimeout(()=>{S.nextFull=false;render()},4000);return}
@@ -607,13 +670,29 @@ document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.datase
 document.addEventListener("paste",e=>{const sh=S.sheet;if(!sh||sh.kind!=="item"||sh.type!=="wishes")return;
  const f=[...(e.clipboardData&&e.clipboardData.files||[])].find(x=>/^image\//.test(x.type));if(f){e.preventDefault();pickedPic(f)}});
 document.addEventListener("input",e=>{const el=e.target;
+ if(el.id==="crop-zoom"){const c=S.sheet&&S.sheet.crop,f=document.querySelector(".crop-frame");if(c&&f)moveCrop(c,f.offsetWidth,0,0,zoomOf(c,+el.value)/c.z);return}
  if(el.matches("textarea.grow"))grow(el);
  if(el.id==="q-search"){S.q=el.value;render();return}
  if(S.sheet&&S.sheet.kind==="item"&&el.closest("#sheet")){collect();if(S.sheet.mode==="edit")saveSoon()}});
 document.addEventListener("keydown",e=>{
- if(e.key==="Escape"){if(S.sheet)closeSheet();else if(S.panel)act("back",{});return}
+ if(e.target.id==="crop-stage"&&/^Arrow/.test(e.key)){const c=S.sheet&&S.sheet.crop,k=e.key;e.preventDefault();
+  if(c)moveCrop(c,e.target.querySelector(".crop-frame").offsetWidth,k==="ArrowLeft"?-10:k==="ArrowRight"?10:0,k==="ArrowUp"?-10:k==="ArrowDown"?10:0);return}
+ if(e.key==="Escape"){if(S.sheet&&S.sheet.crop)act("cropCancel",{});else if(S.sheet)closeSheet();else if(S.panel)act("back",{});return}
  if(e.key!=="Enter"||e.shiftKey||e.isComposing)return;
  if(e.target.id==="f-title"){e.preventDefault();if(S.sheet&&S.sheet.mode==="add")act("sheetAdd",{});else{saveSheet();e.target.blur()}}});
+// Crop: one finger (or the mouse) moves the picture, two fingers zoom, the mouse wheel zooms
+{const pts=new Map(),stage=e=>e.target.closest&&e.target.closest("#crop-stage");
+ const mid=st=>{const r=st.getBoundingClientRect(),p=[...pts.values()],n=p.length;
+  return{x:p.reduce((s,q)=>s+q.x,0)/n-r.left-r.width/2,y:p.reduce((s,q)=>s+q.y,0)/n-r.top-r.height/2,d:n>1?Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y):0}};
+ document.addEventListener("pointerdown",e=>{const st=stage(e);if(!st){pts.clear();return}
+  if(e.isPrimary)pts.clear();if(pts.size>1)return;try{st.setPointerCapture(e.pointerId)}catch(x){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+ document.addEventListener("pointermove",e=>{if(!pts.has(e.pointerId))return;const st=$("crop-stage"),c=S.sheet&&S.sheet.crop;if(!st||!c){pts.clear();return}
+  const a=mid(st);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const b=mid(st);
+  moveCrop(c,st.querySelector(".crop-frame").offsetWidth,b.x-a.x,b.y-a.y,a.d&&b.d?b.d/a.d:1,a.x,a.y)});
+ for(const n of["pointerup","pointercancel"])document.addEventListener(n,e=>pts.delete(e.pointerId));
+ document.addEventListener("wheel",e=>{const st=stage(e),c=S.sheet&&S.sheet.crop;if(!st||!c)return;e.preventDefault();
+  const r=st.getBoundingClientRect();moveCrop(c,st.querySelector(".crop-frame").offsetWidth,0,0,Math.exp(-e.deltaY/400),e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)},{passive:false});
+ window.addEventListener("resize",()=>{const f=document.querySelector(".crop-frame");if(f&&f.offsetWidth!==frameSize())renderSheet();else drawCrop()})}
 // Swipe a row: right ticks it, left moves its date to tomorrow. Both can be undone.
 {let sw=null;const TH=88;
  document.addEventListener("touchstart",e=>{const r=e.target.closest("[data-row]");sw=null;

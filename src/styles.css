@@ -179,9 +179,18 @@ svg{flex:none}
 .tile span{font-size:12.5px;color:var(--muted)}
 .tile b{font-family:var(--f-display);font-size:18px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 
-.thumb{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;margin-right:10px;background:var(--track);border:1px solid var(--line);display:grid;place-items:center;color:var(--check)}
-.thumb svg{width:20px;height:20px}
-.thumb-img{width:100%;height:100%;object-fit:contain;display:block}
+/* List rows: a 96 px picture, cropped to a square by the crop step; the price sits under the date */
+.wish .row-in{min-height:112px}
+.wish .row-main{padding:8px 6px 8px 14px;gap:2px}
+.wish .row-main .price{padding:0;margin-top:3px}
+.wish .row-main .addprice{min-height:0;padding:0;margin-top:3px}
+.thumb{position:relative;flex:none;width:96px;height:96px;padding:0;border-radius:12px;overflow:hidden;background:var(--track);border:0;display:grid;place-items:center;color:var(--check)}
+.thumb::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid var(--line);pointer-events:none}
+.thumb svg{width:26px;height:26px}
+.thumb.add{align-content:center;gap:3px;background:var(--bg);color:var(--accent);font-size:12.5px;font-weight:500}
+.thumb.add::after{border:1.5px dashed var(--line-strong)}
+.thumb.add svg{width:22px;height:22px}
+.thumb-img{width:96px;height:96px;object-fit:cover;display:block}
 img.wait,img.gone{visibility:hidden}
 /* The next wish, with its picture */
 .hero .row{border-top:1px solid var(--line)}
@@ -197,10 +206,26 @@ img.wait,img.gone{visibility:hidden}
 /* Picture in the wish sheet */
 .picbox{display:flex;flex-direction:column;gap:8px}
 .pic{width:100%;max-height:340px;object-fit:scale-down;border-radius:14px;border:1px solid var(--line);background:var(--surface);display:block;min-height:120px}
-.pic-a{display:flex;gap:8px;align-items:center;min-height:36px}
+.pic-a{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:36px}
 .pic-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:104px;border:1.5px dashed var(--line-strong);border-radius:14px;color:var(--accent);font-size:14px;font-weight:500;cursor:pointer}
 .pic-add svg{width:26px;height:26px}
 .picbox:focus-within .pic-add{outline:2px solid var(--accent);outline-offset:2px}
+.pic-a .btn.sm{min-height:44px}
+.btn.soft{background:var(--accent-soft);color:var(--accent-strong);gap:6px}
+.btn.soft svg{width:17px;height:17px}
+/* Crop step, inside the sheet */
+.crop-b{gap:12px}
+.crop-b>.hint{padding:0;margin-top:-8px}
+.crop-stage{position:relative;margin:0 -18px;background:#071331;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.crop-stage:active{cursor:grabbing}
+.crop-stage:focus-visible{outline-offset:-3px}
+.crop-img,.crop-tile{position:absolute;max-width:none;pointer-events:none}
+.crop-frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:12.5%;box-shadow:0 0 0 999px rgba(7,19,49,.62);pointer-events:none}
+.crop-z{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:500;color:var(--muted)}
+.crop-z input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--royal)}
+.crop-q{display:flex;gap:8px}
+.crop-q .btn{flex:1;padding:0 8px;font-size:14px}
+.crop-b .thumb{margin-left:8px;background:#fff}
 .btn.sm{min-height:36px;padding:0 13px;font-size:13.5px;border-radius:10px;display:inline-flex;align-items:center;cursor:pointer}
 
 /* Search */
@@ -297,6 +322,7 @@ body:not(.signed-in) .tabs,body:not(.signed-in) #sheet{display:none}
   .sheet{max-width:none;max-height:none;min-height:100%;border-radius:0;box-shadow:none;animation:none}
   .sheet-h{padding:20px 14px 4px 24px}
   .sheet-b{overflow:visible;padding:10px 24px 18px}
+  .crop-stage{margin:0 -24px}
   .sheet-f{padding:14px 24px;position:sticky;bottom:0;background:var(--surface)}
   .pane-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:40px;text-align:center;color:var(--muted)}
   .pane-empty svg{width:44px;height:auto;fill:var(--line-strong)}
